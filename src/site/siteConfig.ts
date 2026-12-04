@@ -6,6 +6,7 @@ export const SITE = {
   city: 'Nairobi CBD, Kenya',
   email: 'hello@hatuendi.com',
   phone: '',
+  whatsapp: '',
   instagram: '',
 };
 
@@ -86,4 +87,31 @@ export const EVENTS: SiteEvent[] = [
     description: 'The next HATUENDI night is being planned. Join the list and be first to hear the date, venue and line-up.',
     ticketUrl: '',
   },
+];
+
+// ---- Tickets -------------------------------------------------------------
+// Paste your ticket link (Tix, Mookh, Eventbrite, etc.) to switch every "Get tickets" button to it.
+export const TICKETS_URL = '';
+
+// Optional ticket types. Leave empty until prices are confirmed. Example:
+// { name: 'Early bird', price: 'KES 1,000', note: 'Limited' }
+export const TICKET_TIERS: { name: string; price: string; note: string }[] = [];
+
+// ---- About the event -------------------------------------------------------
+export const ABOUT = {
+  heading: 'Good music. Good people. Done properly.',
+  text: 'HATUENDI nights bring Nairobi together for live music, great company and an evening that runs smoothly from the first song to the last. Come with friends, leave with stories.',
+  highlights: [
+    { title: 'Live music', text: 'Artists and DJs chosen for the crowd.' },
+    { title: 'Organised entry', text: 'Clear ticketing and a fast, friendly door.' },
+    { title: 'Great company', text: 'A crowd that comes to celebrate.' },
+  ],
+};
+
+// ---- Line-up -----------------------------------------------------------------
+// tier: 'headliner' (biggest), 'support', or 'dj'. Replace the placeholders with real names when confirmed.
+export const LINEUP: { name: string; tier: 'headliner' | 'support' | 'dj'; time: string }[] = [
+  { name: 'Headliner to be announced', tier: 'headliner', time: '' },
+  { name: 'Special guests', tier: 'support', time: '' },
+  { name: 'Resident DJs', tier: 'dj', time: '' },
 ];

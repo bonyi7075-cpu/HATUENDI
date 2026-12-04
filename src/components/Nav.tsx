@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { Logo } from './Logo';
+import { TICKETS_URL } from '../site/siteConfig';
 
 const LINKS = [
-  { href: '#events', label: 'Events' },
+  { href: '#about', label: 'The event' },
+  { href: '#lineup', label: 'Line-up' },
+  { href: '#tickets', label: 'Tickets' },
   { href: '#services', label: 'What we do' },
-  { href: '#process', label: 'How it works' },
-  { href: '#partners', label: 'Partners' },
   { href: '#contact', label: 'Contact' },
 ];
 
@@ -22,8 +23,8 @@ export const Nav: React.FC = () => {
           {LINKS.map((l) => (
             <a key={l.href} href={l.href} className="transition-colors hover:text-ink">{l.label}</a>
           ))}
-          <a href="#contact" data-magnetic className="rounded-md bg-accent px-4 py-2 font-semibold text-bg transition-colors hover:bg-accent-hover">
-            Book a night
+          <a href={TICKETS_URL || '#tickets'} data-magnetic className="rounded-full bg-accent px-5 py-2 font-semibold text-on-accent transition-colors hover:bg-accent-hover">
+            Get tickets
           </a>
         </nav>
         <button
@@ -41,7 +42,7 @@ export const Nav: React.FC = () => {
           {LINKS.map((l) => (
             <a key={l.href} href={l.href} onClick={() => setOpen(false)} className="rounded-md py-3 text-ink">{l.label}</a>
           ))}
-          <a href="#contact" onClick={() => setOpen(false)} className="mt-2 rounded-md bg-accent py-3 text-center font-semibold text-bg">Book a night</a>
+          <a href={TICKETS_URL || '#tickets'} onClick={() => setOpen(false)} className="mt-2 rounded-full bg-accent py-3 text-center font-semibold text-on-accent">Get tickets</a>
         </nav>
       )}
     </header>

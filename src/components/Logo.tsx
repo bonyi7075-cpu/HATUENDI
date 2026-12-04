@@ -5,5 +5,5 @@ import { HatuendiLogoSvg } from './HatuendiLogoSvg';
 const MARK = { ...DEFAULT_LOGO_CONFIG, lockup: 'horizontal' as const, subtitleMode: 'none' as const };
 
 export const Logo: React.FC<{ className?: string }> = ({ className = '' }) => (
-  <HatuendiLogoSvg config={MARK} className={className} transparent overrideInk="#F5F1E8" overrideAccent="#F5A524" />
+  <HatuendiLogoSvg config={MARK} className={className} transparent overrideInk="#1E1B4B" overrideAccent="#FF5B3A" />
 );

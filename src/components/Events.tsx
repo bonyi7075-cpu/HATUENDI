@@ -1,6 +1,8 @@
 import React from 'react';
-import { CalendarDays, CalendarPlus, Clock, MapPin } from 'lucide-react';
-import { EVENTS, SiteEvent } from '../site/siteConfig';
+import { CalendarDays, CalendarPlus, Clock, MapPin, Music, ShieldCheck, Users } from 'lucide-react';
+import { ABOUT, EVENTS, SiteEvent, TICKETS_URL } from '../site/siteConfig';
+
+const ICONS = [Music, ShieldCheck, Users];
 import { Reveal, Tilt } from '../site/effects';
 
 const parse = (d: string) => new Date(`${d}T00:00:00Z`);
@@ -28,12 +30,29 @@ const downloadIcs = (e: SiteEvent) => {
 export const Events: React.FC = () => {
   if (upcoming.length === 0) return null;
   return (
-    <section id="events" className="scroll-mt-16">
+    <section id="about" className="scroll-mt-16">
       <div className="mx-auto max-w-6xl px-6 py-24">
         <Reveal>
-          <h2 className="max-w-xl font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl text-balance">Upcoming events</h2>
+          <p className="font-semibold text-accent-text">The event</p>
+          <h2 className="mt-3 max-w-2xl font-display text-3xl font-bold tracking-tight text-ink sm:text-5xl text-balance">{ABOUT.heading}</h2>
+          <p className="mt-5 max-w-2xl text-lg leading-relaxed text-muted">{ABOUT.text}</p>
         </Reveal>
-        <ul className="mt-12 space-y-6">
+        <ul className="mt-10 grid gap-5 sm:grid-cols-3">
+          {ABOUT.highlights.map((h, i) => {
+            const Icon = ICONS[i % ICONS.length];
+            return (
+              <li key={h.title}>
+                <Reveal delay={i * 90}>
+                  <div className="flex gap-4 rounded-2xl bg-panel p-5">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sun text-ink"><Icon className="h-5 w-5" aria-hidden="true" /></span>
+                    <div><h3 className="font-display text-lg font-semibold text-ink">{h.title}</h3><p className="mt-1 text-sm text-muted">{h.text}</p></div>
+                  </div>
+                </Reveal>
+              </li>
+            );
+          })}
+        </ul>
+        <ul className="mt-14 space-y-6">
           {upcoming.map((e) => {
             const d = e.date ? parse(e.date) : null;
             const day = d ? d.toLocaleDateString('en-GB', { day: 'numeric', timeZone: 'UTC' }) : null;
@@ -43,27 +62,27 @@ export const Events: React.FC = () => {
               <li key={e.title + e.date}>
                 <Reveal>
                   <Tilt>
-                    <div className="glare relative grid gap-6 overflow-hidden rounded-2xl border border-line bg-panel p-6 md:grid-cols-[6rem_1fr_auto] md:items-center md:p-8">
-                      <div className="flex h-24 w-24 flex-col items-center justify-center rounded-xl bg-accent text-bg shadow-[0_0_40px_-8px_var(--color-accent)]" aria-hidden="true">
+                    <div className="glare relative grid gap-6 overflow-hidden rounded-3xl border border-line bg-white p-6 shadow-[0_20px_50px_-30px_rgba(30,27,75,0.4)] md:grid-cols-[6rem_1fr_auto] md:items-center md:p-8">
+                      <div className="flex h-24 w-24 flex-col items-center justify-center rounded-xl bg-accent text-on-accent shadow-[0_12px_30px_-10px_var(--color-accent)]" aria-hidden="true">
                         {d ? (<><span className="font-display text-4xl font-extrabold leading-none tabular-nums">{day}</span><span className="mt-1 text-sm font-semibold">{month}</span></>) : (<span className="font-display text-lg font-extrabold">TBA</span>)}
                       </div>
                       <div>
                         <h3 className="font-display text-2xl font-semibold text-ink md:text-3xl">{e.title}</h3>
                         <p className="mt-2 max-w-xl text-muted">{e.description}</p>
                         <ul className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink/80">
-                          <li className="flex items-center gap-2"><CalendarDays className="h-4 w-4 text-accent" aria-hidden="true" />{full}</li>
-                          <li className="flex items-center gap-2"><Clock className="h-4 w-4 text-accent" aria-hidden="true" />{e.time}</li>
-                          <li className="flex items-center gap-2"><MapPin className="h-4 w-4 text-accent" aria-hidden="true" />{e.venue}, {e.area}</li>
+                          <li className="flex items-center gap-2"><CalendarDays className="h-4 w-4 text-accent-text" aria-hidden="true" />{full}</li>
+                          <li className="flex items-center gap-2"><Clock className="h-4 w-4 text-accent-text" aria-hidden="true" />{e.time}</li>
+                          <li className="flex items-center gap-2"><MapPin className="h-4 w-4 text-accent-text" aria-hidden="true" />{e.venue}, {e.area}</li>
                         </ul>
                       </div>
                       <div className="flex flex-col gap-3">
-                        {e.ticketUrl ? (
-                          <a href={e.ticketUrl} target="_blank" rel="noopener noreferrer" data-magnetic className="rounded-md bg-accent px-6 py-3 text-center font-semibold text-bg hover:bg-accent-hover">Get tickets</a>
+                        {e.ticketUrl || TICKETS_URL ? (
+                          <a href={e.ticketUrl || TICKETS_URL} target="_blank" rel="noopener noreferrer" data-magnetic className="rounded-full bg-accent px-6 py-3 text-center font-semibold text-on-accent hover:bg-accent-hover">Get tickets</a>
                         ) : (
-                          <a href="#contact" data-magnetic className="rounded-md border border-ink/30 px-6 py-3 text-center font-semibold text-ink hover:bg-ink/10">Get updates</a>
+                          <a href="#contact" data-magnetic className="rounded-full border-2 border-ink/30 px-6 py-3 text-center font-semibold text-ink hover:bg-ink/10">Get updates</a>
                         )}
                         {e.startsAt && (
-                          <button type="button" onClick={() => downloadIcs(e)} className="flex items-center justify-center gap-2 text-sm text-muted transition-colors hover:text-accent">
+                          <button type="button" onClick={() => downloadIcs(e)} className="flex items-center justify-center gap-2 text-sm text-muted transition-colors hover:text-accent-text-text">
                             <CalendarPlus className="h-4 w-4" aria-hidden="true" />Add to calendar
                           </button>
                         )}

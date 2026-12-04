@@ -2,6 +2,8 @@ import { Nav } from './components/Nav';
 import { Hero } from './components/Hero';
 import { Marquee } from './components/Marquee';
 import { Events } from './components/Events';
+import { Lineup } from './components/Lineup';
+import { Tickets } from './components/Tickets';
 import { Services } from './components/Services';
 import { Gallery } from './components/Gallery';
 import { Process } from './components/Process';
@@ -19,8 +21,10 @@ export default function App() {
         <Hero />
         <Marquee />
         <Events />
-        <Reveal><Services /></Reveal>
+        <Lineup />
+        <Tickets />
         <Gallery />
+        <Reveal><Services /></Reveal>
         <Reveal><Process /></Reveal>
         <Reveal><Partners /></Reveal>
         <Reveal><Contact /></Reveal>

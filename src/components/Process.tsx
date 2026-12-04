@@ -10,7 +10,7 @@ export const Process: React.FC = () => (
       <ol className="mt-14 grid gap-10 md:grid-cols-4">
         {STEPS.map((s, i) => (
           <li key={s.title} className="border-t-2 border-accent pt-5">
-            <span className="text-sm font-semibold tabular-nums text-accent">Step {i + 1}</span>
+            <span className="text-sm font-semibold tabular-nums text-accent-text">Step {i + 1}</span>
             <h3 className="mt-2 font-display text-xl font-semibold text-ink">{s.title}</h3>
             <p className="mt-2 text-sm leading-relaxed text-muted">{s.text}</p>
           </li>
