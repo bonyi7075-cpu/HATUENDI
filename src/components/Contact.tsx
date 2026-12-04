@@ -45,7 +45,7 @@ export const Contact: React.FC = () => {
           <label className="block text-sm font-medium text-ink/80">What do you need?
             <textarea name="message" required rows={5} placeholder="Date, venue, expected crowd, budget" className={field} />
           </label>
-          <button type="submit" className="rounded-md bg-accent px-7 py-3.5 font-semibold text-bg transition-colors hover:bg-accent-hover">
+          <button type="submit" data-magnetic className="rounded-md bg-accent px-7 py-3.5 font-semibold text-bg transition-colors hover:bg-accent-hover">
             Send enquiry
           </button>
           {sent && <p role="status" className="text-sm text-muted">Your email app should open with the enquiry ready to send.</p>}

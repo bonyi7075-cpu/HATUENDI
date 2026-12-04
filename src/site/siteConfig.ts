@@ -64,6 +64,7 @@ export const AUDIENCES = [
 export interface SiteEvent {
   title: string;
   date: string;
+  startsAt: string; // ISO with timezone, e.g. 2026-12-05T16:00:00+03:00 ('' if unknown)
   time: string;
   venue: string;
   area: string;
@@ -75,6 +76,7 @@ export const EVENTS: SiteEvent[] = [
   {
     title: 'HATUENDI x Sip & Vibe',
     date: '2026-12-05',
+    startsAt: '2026-12-05T16:00:00+03:00',
     time: '4pm till late',
     venue: 'Magharibi Place',
     area: 'Mai Mahiu Road, Nairobi West',

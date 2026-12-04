@@ -22,7 +22,7 @@ export const Nav: React.FC = () => {
           {LINKS.map((l) => (
             <a key={l.href} href={l.href} className="transition-colors hover:text-ink">{l.label}</a>
           ))}
-          <a href="#contact" className="rounded-md bg-accent px-4 py-2 font-semibold text-bg transition-colors hover:bg-accent-hover">
+          <a href="#contact" data-magnetic className="rounded-md bg-accent px-4 py-2 font-semibold text-bg transition-colors hover:bg-accent-hover">
             Book a night
           </a>
         </nav>
