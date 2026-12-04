@@ -57,3 +57,28 @@ export const AUDIENCES = [
     text: 'Paid, well-run bookings in a city that is ready for more late-night music.',
   },
 ];
+
+// Upcoming events. Add one entry per night; past dates hide automatically.
+// date: 'YYYY-MM-DD' (leave '' if not confirmed yet)
+// ticketUrl: link to buy tickets (leave '' to show "Get updates" instead)
+export interface SiteEvent {
+  title: string;
+  date: string;
+  time: string;
+  venue: string;
+  area: string;
+  description: string;
+  ticketUrl: string;
+}
+
+export const EVENTS: SiteEvent[] = [
+  {
+    title: 'HATUENDI x Sip & Vibe',
+    date: '2026-12-05',
+    time: '4pm till late',
+    venue: 'Magharibi Place',
+    area: 'Mai Mahiu Road, Nairobi West',
+    description: 'Our final night of 2026, in partnership with Sip & Vibe.',
+    ticketUrl: '',
+  },
+];

@@ -3,6 +3,7 @@ import { Menu, X } from 'lucide-react';
 import { Logo } from './Logo';
 
 const LINKS = [
+  { href: '#events', label: 'Events' },
   { href: '#services', label: 'What we do' },
   { href: '#process', label: 'How it works' },
   { href: '#partners', label: 'Partners' },
