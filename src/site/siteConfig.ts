@@ -72,15 +72,18 @@ export interface SiteEvent {
   ticketUrl: string;
 }
 
+// To announce a real night, fill in the fields below (or add more entries).
+// Example: date '2026-12-05', startsAt '2026-12-05T16:00:00+03:00', time '4pm till late'.
+// A date + startsAt switches on the countdown, the ticker and "Add to calendar" automatically.
 export const EVENTS: SiteEvent[] = [
   {
-    title: 'HATUENDI x Sip & Vibe',
-    date: '2026-12-05',
-    startsAt: '2026-12-05T16:00:00+03:00',
-    time: '4pm till late',
-    venue: 'Magharibi Place',
-    area: 'Mai Mahiu Road, Nairobi West',
-    description: 'Our final night of 2026, in partnership with Sip & Vibe.',
+    title: 'Our next night',
+    date: '',
+    startsAt: '',
+    time: 'Time to be announced',
+    venue: 'Venue to be announced',
+    area: 'Nairobi',
+    description: 'The next HATUENDI night is being planned. Join the list and be first to hear the date, venue and line-up.',
     ticketUrl: '',
   },
 ];

@@ -2,7 +2,7 @@ import React from 'react';
 import { EVENTS, SITE } from '../site/siteConfig';
 
 export const Marquee: React.FC = () => {
-  const items = [SITE.slogan, ...EVENTS.map((e) => e.title), SITE.city];
+  const items = [SITE.slogan, ...EVENTS.filter((e) => e.date).map((e) => e.title), SITE.city];
   const row = items.concat(items);
   return (
     <div className="overflow-hidden border-y border-line bg-panel py-4" aria-hidden="true">
