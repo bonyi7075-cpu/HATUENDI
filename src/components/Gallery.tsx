@@ -33,9 +33,9 @@ export const Gallery: React.FC = () => {
   const current = active === null ? null : PHOTOS[active];
 
   return (
-    <section id="gallery" className="scroll-mt-16 border-t border-white/10">
+    <section id="gallery" className="scroll-mt-16 border-t border-line">
       <div className="mx-auto max-w-6xl px-6 py-24">
-        <h2 className="max-w-xl font-display text-3xl font-bold tracking-tight text-white sm:text-4xl text-balance">
+        <h2 className="max-w-xl font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl text-balance">
           Past nights
         </h2>
         <ul className="mt-12 columns-1 gap-4 sm:columns-2 lg:columns-3">
@@ -45,7 +45,7 @@ export const Gallery: React.FC = () => {
                 type="button"
                 onClick={() => setActive(i)}
                 aria-label={`View photo: ${p.caption}`}
-                className="group block w-full overflow-hidden rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F59E0B]"
+                className="group block w-full overflow-hidden rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 <img src={p.src} alt={p.caption} loading="lazy" className="w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
               </button>
@@ -55,23 +55,23 @@ export const Gallery: React.FC = () => {
       </div>
 
       {current && (
-        <div role="dialog" aria-modal="true" aria-label={current.caption} className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 p-4" onClick={() => setActive(null)}>
-          <button type="button" aria-label="Close" className="absolute right-4 top-4 rounded-md p-2 text-white hover:bg-white/10" onClick={() => setActive(null)}>
+        <div role="dialog" aria-modal="true" aria-label={current.caption} className="fixed inset-0 z-50 flex items-center justify-center bg-bg/95 p-4" onClick={() => setActive(null)}>
+          <button type="button" aria-label="Close" className="absolute right-4 top-4 rounded-md p-2 text-ink hover:bg-ink/10" onClick={() => setActive(null)}>
             <X className="h-6 w-6" />
           </button>
           {PHOTOS.length > 1 && (
             <>
-              <button type="button" aria-label="Previous photo" className="absolute left-3 rounded-md p-2 text-white hover:bg-white/10" onClick={(e) => { e.stopPropagation(); setActive((active! - 1 + PHOTOS.length) % PHOTOS.length); }}>
+              <button type="button" aria-label="Previous photo" className="absolute left-3 rounded-md p-2 text-ink hover:bg-ink/10" onClick={(e) => { e.stopPropagation(); setActive((active! - 1 + PHOTOS.length) % PHOTOS.length); }}>
                 <ChevronLeft className="h-8 w-8" />
               </button>
-              <button type="button" aria-label="Next photo" className="absolute right-3 rounded-md p-2 text-white hover:bg-white/10" onClick={(e) => { e.stopPropagation(); setActive((active! + 1) % PHOTOS.length); }}>
+              <button type="button" aria-label="Next photo" className="absolute right-3 rounded-md p-2 text-ink hover:bg-ink/10" onClick={(e) => { e.stopPropagation(); setActive((active! + 1) % PHOTOS.length); }}>
                 <ChevronRight className="h-8 w-8" />
               </button>
             </>
           )}
           <figure className="max-h-full max-w-5xl" onClick={(e) => e.stopPropagation()}>
             <img src={current.src} alt={current.caption} className="max-h-[80vh] w-auto rounded-md object-contain" />
-            <figcaption className="mt-3 text-center text-sm text-zinc-400">{current.caption}</figcaption>
+            <figcaption className="mt-3 text-center text-sm text-muted">{current.caption}</figcaption>
           </figure>
         </div>
       )}
