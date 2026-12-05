@@ -46,12 +46,18 @@ export default function AdminDashboard() {
     setBusy(true); setError('');
     try {
       const role = currentUser.role;
+      if (role === 'DOOR_STAFF') {
+        setSummary(null); setEvents([]); setVenues([]); setOrders([]); setPayments([]);
+        return;
+      }
+      const canEvents = ['SUPER_ADMIN', 'ADMIN', 'EVENT_OPERATIONS'].includes(role);
       const canFinance = ['SUPER_ADMIN', 'ADMIN', 'FINANCE'].includes(role);
+      const canOrders = ['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'EVENT_OPERATIONS'].includes(role);
       const [s, e, v, o, p] = await Promise.all([
         api<Summary>('/admin/dashboard/summary'),
-        api<EventItem[]>('/events/admin'),
-        api<Venue[]>('/events/admin/venues'),
-        api<{ items: OrderItem[] }>('/admin/orders'),
+        canEvents ? api<EventItem[]>('/events/admin') : Promise.resolve([] as EventItem[]),
+        canEvents ? api<Venue[]>('/events/admin/venues') : Promise.resolve([] as Venue[]),
+        canOrders ? api<{ items: OrderItem[] }>('/admin/orders') : Promise.resolve({ items: [] as OrderItem[] }),
         canFinance ? api<{ items: Payment[] }>('/admin/payments') : Promise.resolve({ items: [] as Payment[] }),
       ]);
       setSummary(s); setEvents(e); setVenues(v); setOrders(o.items); setPayments(p.items);
