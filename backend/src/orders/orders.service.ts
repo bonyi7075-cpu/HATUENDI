@@ -124,7 +124,7 @@ export class OrdersService {
     return this.prisma.order.findMany({
       where: { customerId },
       include: {
-        items: { include: { ticketType: { include: { event: { include: { venue: true } } } } },
+        items: { include: { ticketType: { include: { event: { include: { venue: true } } } } } },
         payments: { select: { id: true, provider: true, status: true, amountMinor: true, currency: true, createdAt: true } },
         tickets: { select: { id: true, eventId: true, status: true, issuedAt: true } },
       },
