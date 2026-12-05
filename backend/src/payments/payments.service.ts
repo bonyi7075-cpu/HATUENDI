@@ -21,10 +21,17 @@ export class PaymentsService {
 
     const provider = dto.provider as PaymentProvider;
     const key = createHash('sha256').update(order.id + ':' + provider + ':' + randomUUID()).digest('hex');
-    const payment = await this.prisma.payment.create({ data: {
-      orderId: order.id, provider, currency: order.currency, amountMinor: order.totalMinor,
-      status: PaymentStatus.INITIATED, idempotencyKey: key,
-    } });
+    const payment = await this.prisma.$transaction(async tx => {
+      const active = await tx.payment.findFirst({
+        where: { orderId: order.id, status: { in: [PaymentStatus.INITIATED, PaymentStatus.PENDING] } },
+        select: { id: true },
+      });
+      if (active) throw new ConflictException('A payment attempt is already active for this order');
+      return tx.payment.create({ data: {
+        orderId: order.id, provider, currency: order.currency, amountMinor: order.totalMinor,
+        status: PaymentStatus.INITIATED, idempotencyKey: key,
+      } });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
     try {
       if (provider === PaymentProvider.DARAJA) {
