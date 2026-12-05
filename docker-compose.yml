@@ -1,0 +1,51 @@
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hatuendi
+      POSTGRES_PASSWORD: local-development-only
+      POSTGRES_DB: hatuendi
+    ports:
+      - "5432:5432"
+    volumes:
+      - hatuendi-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hatuendi -d hatuendi"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      DATABASE_URL: postgresql://hatuendi:local-development-only@db:5432/hatuendi
+      WEB_ORIGINS: http://localhost:3000
+      SESSION_TTL_HOURS: 12
+      QR_SIGNING_SECRET: local-only-change-this-to-a-random-secret-of-32-characters
+    command: ["sh", "-c", "npm run prisma:migrate:deploy && node dist/main.js"]
+    ports:
+      - "4000:4000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: http://localhost:4000/api/v1
+    restart: unless-stopped
+    ports:
+      - "3000:8080"
+    depends_on:
+      - api
+
+volumes:
+  hatuendi-postgres:
