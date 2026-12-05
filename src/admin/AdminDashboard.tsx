@@ -9,6 +9,8 @@ type EventItem = { id: string; title: string; slug: string; status: string; star
 type Summary = { events: number; upcomingEvents: number; orders: number; paidOrders: number; ticketsIssued: number; checkIns: number; revenue: { currency: string; grossMinor: number; commissionMinor: number }[] };
 type OrderItem = { id: string; orderNumber: string; status: string; currency: string; totalMinor: number; createdAt: string; customer: { email: string; firstName: string; lastName: string }; items: { quantity: number; ticketType: { name: string; event: { title: string } } }[]; _count: { tickets: number } };
 type Payment = { id: string; provider: string; status: string; amountMinor: number; currency: string; createdAt: string; order: { orderNumber: string; customer: { email: string } } };
+type AdminUser = { id: string; email: string; firstName: string; lastName: string; role: string; isActive: boolean; createdAt: string };
+type AuditEntry = { id: string; actorId: string | null; action: string; entityType: string; entityId: string | null; metadata: unknown; createdAt: string };
 
 async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(API + path, {
@@ -33,6 +35,8 @@ export default function AdminDashboard() {
   const [venues, setVenues] = useState<Venue[]>([]);
   const [orders, setOrders] = useState<OrderItem[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [staff, setStaff] = useState<AdminUser[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -59,14 +63,18 @@ export default function AdminDashboard() {
       const canEvents = ['SUPER_ADMIN', 'ADMIN', 'EVENT_OPERATIONS'].includes(role);
       const canFinance = ['SUPER_ADMIN', 'ADMIN', 'FINANCE'].includes(role);
       const canOrders = ['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'EVENT_OPERATIONS'].includes(role);
-      const [s, e, v, o, p] = await Promise.all([
+      const canManageUsers = ['SUPER_ADMIN', 'ADMIN'].includes(role);
+      const canAudit = ['SUPER_ADMIN', 'ADMIN', 'FINANCE'].includes(role);
+      const [s, e, v, o, p, u, a] = await Promise.all([
         api<Summary>('/admin/dashboard/summary'),
         canEvents ? api<EventItem[]>('/events/admin') : Promise.resolve([] as EventItem[]),
         canEvents ? api<Venue[]>('/events/admin/venues') : Promise.resolve([] as Venue[]),
         canOrders ? api<{ items: OrderItem[] }>('/admin/orders') : Promise.resolve({ items: [] as OrderItem[] }),
         canFinance ? api<{ items: Payment[] }>('/admin/payments') : Promise.resolve({ items: [] as Payment[] }),
+        canManageUsers ? api<AdminUser[]>('/admin/users') : Promise.resolve([] as AdminUser[]),
+        canAudit ? api<AuditEntry[]>('/admin/audit-logs') : Promise.resolve([] as AuditEntry[]),
       ]);
-      setSummary(s); setEvents(e); setVenues(v); setOrders(o.items); setPayments(p.items);
+      setSummary(s); setEvents(e); setVenues(v); setOrders(o.items); setPayments(p.items); setStaff(u); setAuditLogs(a);
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to load dashboard'); }
     finally { setBusy(false); }
   }, []);
@@ -199,6 +207,8 @@ export default function AdminDashboard() {
     { name: 'Events', icon: CalendarDays, roles: ['SUPER_ADMIN', 'ADMIN', 'EVENT_OPERATIONS'] },
     { name: 'Orders', icon: Ticket, roles: ['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'EVENT_OPERATIONS'] },
     { name: 'Payments', icon: CreditCard, roles: ['SUPER_ADMIN', 'ADMIN', 'FINANCE'] },
+    { name: 'Staff', icon: Users, roles: ['SUPER_ADMIN', 'ADMIN'] },
+    { name: 'Audit log', icon: Activity, roles: ['SUPER_ADMIN', 'ADMIN', 'FINANCE'] },
     { name: 'Venues', icon: DoorOpen, roles: ['SUPER_ADMIN', 'ADMIN', 'EVENT_OPERATIONS'] },
     { name: 'Check-in', icon: CheckCircle2, roles: ['SUPER_ADMIN', 'ADMIN', 'EVENT_OPERATIONS', 'DOOR_STAFF'] },
   ].filter(item => item.roles.includes(user.role));
@@ -239,6 +249,9 @@ export default function AdminDashboard() {
       {tab === 'Venues' && <section className="mt-8 grid gap-6 lg:grid-cols-2"><div className="rounded-2xl bg-white p-5"><h2 className="font-bold">Venue directory</h2><div className="mt-4 space-y-3">{venues.map(v=><div key={v.id} className="rounded-xl border p-4"><p className="font-semibold">{v.name}</p><p className="mt-1 text-sm text-[#68647a]">{v.address}, {v.city}</p></div>)}</div></div><form onSubmit={createVenue} className="rounded-2xl bg-white p-5"><h2 className="font-bold">Add venue</h2><div className="mt-4 grid gap-3">{[['name','Venue name'],['slug','URL slug'],['address','Street address'],['city','City'],['country','Country']].map(([key,label])=><label key={key} className="text-xs text-[#68647a]">{label}<input required className="mt-1 w-full rounded-lg border p-2 text-sm text-[#211d3a]" value={venueForm[key as keyof typeof venueForm]} onChange={e=>setVenueForm({...venueForm,[key]:e.target.value})}/></label>)}</div><button disabled={busy || !['SUPER_ADMIN','ADMIN'].includes(user.role)} className="mt-4 rounded-lg bg-[#ff7657] px-4 py-2 text-sm font-semibold disabled:opacity-40">Save venue</button></form></section>}
       {tab === 'Orders' && <section className="mt-8 overflow-x-auto rounded-2xl bg-white p-5"><h2 className="font-bold">Recent orders</h2><table className="mt-4 w-full min-w-[760px] text-left text-sm"><thead className="text-xs text-[#68647a]"><tr><th className="p-3">Order</th><th>Customer</th><th>Event / tickets</th><th>Total</th><th>Status</th><th>Created</th></tr></thead><tbody>{orders.map(o=><tr key={o.id} className="border-t"><td className="p-3 font-semibold">{o.orderNumber}</td><td>{o.customer.email}</td><td>{o.items.map(i=>i.ticketType.event.title+' × '+i.quantity).join(', ')}</td><td>{money(o.totalMinor,o.currency)}</td><td>{o.status}</td><td>{date(o.createdAt)}</td></tr>)}</tbody></table></section>}
       {tab === 'Payments' && <section className="mt-8 overflow-x-auto rounded-2xl bg-white p-5"><h2 className="font-bold">Payment transactions</h2><table className="mt-4 w-full min-w-[680px] text-left text-sm"><thead className="text-xs text-[#68647a]"><tr><th className="p-3">Order</th><th>Customer</th><th>Provider</th><th>Amount</th><th>Status</th><th>Created</th></tr></thead><tbody>{payments.map(p=><tr key={p.id} className="border-t"><td className="p-3 font-semibold">{p.order.orderNumber}</td><td>{p.order.customer.email}</td><td>{p.provider}</td><td>{money(p.amountMinor,p.currency)}</td><td>{p.status}</td><td>{date(p.createdAt)}</td></tr>)}</tbody></table></section>}
+
+      {tab === 'Staff' && <section className="mt-8 overflow-x-auto rounded-2xl bg-white p-5"><h2 className="font-bold">Staff access control</h2><p className="mt-1 text-sm text-[#68647a]">Only Super Admins can change roles or deactivate accounts. Super Admin elevation remains a separate bootstrap operation.</p><table className="mt-4 w-full min-w-[700px] text-left text-sm"><thead className="text-xs text-[#68647a]"><tr><th className="p-3">Staff member</th><th>Role</th><th>Active</th><th>Created</th></tr></thead><tbody>{staff.map(member=><tr key={member.id} className="border-t"><td className="p-3"><p className="font-semibold">{member.firstName} {member.lastName}</p><p className="text-xs text-[#68647a]">{member.email}</p></td><td><select disabled={user.role!=='SUPER_ADMIN'} className="rounded-lg border p-2 text-sm disabled:opacity-50" value={member.role} onChange={e=>void action('/admin/users/'+member.id,{role:e.target.value},'PATCH')}><option value="ADMIN">ADMIN</option><option value="FINANCE">FINANCE</option><option value="EVENT_OPERATIONS">EVENT_OPERATIONS</option><option value="DOOR_STAFF">DOOR_STAFF</option><option value="CUSTOMER">CUSTOMER</option></select></td><td><input type="checkbox" checked={member.isActive} disabled={user.role!=='SUPER_ADMIN' || member.id===user.id} onChange={e=>void action('/admin/users/'+member.id,{isActive:e.target.checked},'PATCH')}/></td><td>{date(member.createdAt)}</td></tr>)}</tbody></table>{!staff.length&&<p className="mt-4 text-sm text-[#68647a]">No staff accounts yet. Invite/register staff through an approved account provisioning process.</p>}</section>}
+      {tab === 'Audit log' && <section className="mt-8 overflow-x-auto rounded-2xl bg-white p-5"><h2 className="font-bold">Administrative audit trail</h2><table className="mt-4 w-full min-w-[760px] text-left text-sm"><thead className="text-xs text-[#68647a]"><tr><th className="p-3">Time</th><th>Action</th><th>Entity</th><th>Actor ID</th><th>Details</th></tr></thead><tbody>{auditLogs.map(log=><tr key={log.id} className="border-t"><td className="p-3">{date(log.createdAt)}</td><td className="font-semibold">{log.action}</td><td>{log.entityType} {log.entityId||''}</td><td className="text-xs">{log.actorId||'system'}</td><td className="max-w-xs truncate text-xs">{JSON.stringify(log.metadata)}</td></tr>)}</tbody></table>{!auditLogs.length&&<p className="mt-4 text-sm text-[#68647a]">No audit entries recorded yet.</p>}</section>}
       {tab === 'Check-in' && <section className="mt-8 max-w-xl rounded-2xl bg-white p-6"><h2 className="text-xl font-bold">Validate ticket</h2><p className="mt-2 text-sm text-[#68647a]">Use a camera-enabled browser to scan a QR code, or paste its token manually. Online API access is required.</p><div className="mt-5 space-y-3"><video ref={videoRef} muted playsInline className={scanning ? 'w-full rounded-xl bg-black' : 'hidden'} />{scanning ? <button type="button" onClick={stopScanner} className="rounded-xl border px-4 py-2 text-sm">Stop camera</button> : <button type="button" onClick={() => void startScanner()} className="rounded-xl bg-[#ff7657] px-4 py-2 text-sm font-semibold">Start camera scanner</button>}{scannerMessage && <p className="text-sm text-[#68647a]">{scannerMessage}</p>}</div><form onSubmit={checkIn} className="mt-5"><textarea required rows={4} value={scanToken} onChange={e=>setScanToken(e.target.value)} className="w-full rounded-xl border p-3 text-sm" placeholder="Scanned QR token appears here, or paste it manually"/><button disabled={busy} className="mt-3 rounded-xl bg-[#211d3a] px-5 py-3 text-sm font-semibold text-white">Verify and check in</button></form>{scanResult && <p className="mt-4 rounded-xl bg-[#f1eee7] p-4 text-sm font-semibold">{scanResult}</p>}</section>}
     </main>
   </div>;
