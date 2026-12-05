@@ -64,7 +64,7 @@ this command as an HTTP endpoint.
 
 No real merchant credentials have been configured and no live payment has been
 executed. Before launch, complete Daraja sandbox and Flutterwave test transactions,
-provider settlement reconciliation and automated provider refund execution (current refunds are manually processed in the provider console and confirmed by finance), durable email outbox/retries, password reset and
+provider settlement reconciliation and full refund settlement reconciliation (Flutterwave refund requests are submitted by the API when configured, but Finance must confirm completion; Daraja refunds are processed manually), durable email outbox/retries, password reset and
 email verification, comprehensive payment/security/e2e tests, production key
 rotation, monitoring, backups and cloud deployment. Camera QR scanning uses the
 browser BarcodeDetector where supported; manual token entry remains the fallback.
