@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { Activity, CalendarDays, CheckCircle2, CreditCard, DoorOpen, LogOut, Plus, RefreshCw, Ticket, Users, Wallet } from 'lucide-react';\nimport type { LucideIcon } from 'lucide-react';
+import { Activity, CalendarDays, CheckCircle2, CreditCard, DoorOpen, LogOut, Plus, RefreshCw, Ticket, Users, Wallet } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 
 const API = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000/api/v1').replace(/\/$/, '');
 type User = { id: string; email: string; firstName: string; lastName: string; role: string };
