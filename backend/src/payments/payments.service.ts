@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Currency, OrderStatus, PaymentProvider, PaymentStatus, Prisma } from '@prisma/client';
-import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { InitiatePaymentDto } from './dto/initiate-payment.dto';
 
@@ -111,12 +111,29 @@ export class PaymentsService {
       if (p.count !== 1) return;
       const o = await tx.order.updateMany({ where: { id: payment.orderId, status: OrderStatus.PENDING }, data: { status: OrderStatus.PAID } });
       if (o.count !== 1) throw new ConflictException('Order was already processed');
+      const qrSecret = this.config.get<string>('QR_SIGNING_SECRET');
+      if (!qrSecret || qrSecret.length < 32) throw new ServiceUnavailableException('QR_SIGNING_SECRET must contain at least 32 characters');
       for (const item of payment.order.items) {
         const stock = await tx.ticketType.updateMany({
           where: { id: item.ticketTypeId, quantityReserved: { gte: item.quantity } },
           data: { quantityReserved: { decrement: item.quantity }, quantitySold: { increment: item.quantity } },
         });
         if (stock.count !== 1) throw new ConflictException('Reserved inventory could not be confirmed');
+        const ticketType = await tx.ticketType.findUnique({ where: { id: item.ticketTypeId }, select: { eventId: true } });
+        if (!ticketType) throw new ConflictException('Ticket type no longer exists');
+        for (let index = 0; index < item.quantity; index += 1) {
+          const ticketId = randomBytes(16).toString('hex');
+          const signature = createHmac('sha256', qrSecret).update(ticketId).digest('hex');
+          const qrToken = ticketId + '.' + signature;
+          await tx.ticket.create({
+            data: {
+              id: ticketId,
+              orderId: payment.orderId,
+              eventId: ticketType.eventId,
+              tokenHash: createHash('sha256').update(qrToken).digest('hex'),
+            },
+          });
+        }
       }
       await tx.paymentAttempt.create({ data: { paymentId, status: PaymentStatus.SUCCEEDED, providerRef: receipt, message: 'Provider transaction verified' } });
       await tx.commissionLedgerEntry.create({ data: {
