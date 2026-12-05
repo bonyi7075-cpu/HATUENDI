@@ -23,25 +23,41 @@ latency before choosing the production region.
 
 ## Deploy
 
-1. Initialize and review the plan:
+The ECR repositories must exist and contain the first immutable images before ECS
+services are created. Bootstrap in two phases:
+
+1. Initialize Terraform and create only the ECR repositories:
 
 ```sh
 terraform init
+terraform apply -target=aws_ecr_repository.api -target=aws_ecr_repository.web
+terraform output api_ecr_repository
+terraform output web_ecr_repository
+```
+
+2. Build and push the first images using the exact tags configured in
+   `api_image_tag` and `web_image_tag` (the example file uses `release-1`).
+   Authenticate to ECR using AWS CLI, then build with the repository Dockerfiles.
+   Set the frontend build argument to `https://your-hostname/api/v1`.
+
+3. Review and apply the complete infrastructure:
+
+```sh
 terraform plan -out=tfplan
 terraform show tfplan
 terraform apply tfplan
 ```
 
-2. Build and push immutable container tags to the ECR repository URLs from outputs.
-   The repository Dockerfiles are at the project root and `backend/Dockerfile`.
-3. Update `web_image_tag` and `api_image_tag`, then apply again to roll out ECS.
 4. Confirm the public hostname and certificate are correct, then configure provider
    callbacks to the HTTPS API endpoint.
-5. Run the initial migration as a controlled one-off ECS task using the API image and
-   the same app secret, with command `npm run prisma:migrate:deploy`. Do not rely on
-   the API service to race migrations at startup in production.
+5. Run the initial database migration as a controlled one-off ECS task using the API
+   task definition and app secret, with command `npm run prisma:migrate:deploy`.
+   Do not rely on the API service to race migrations at startup in production.
 6. Provision the first Super Admin using the one-time bootstrap command in a trusted
-   one-off task. Remove bootstrap variables after use.
+   one-off task. Supply bootstrap credentials through a secure one-time secret/task
+   override, then remove the credentials immediately after use.
+7. After the first full deployment, use the manual GitHub Actions workflow from
+   `main` for subsequent immutable image releases.
 
 ## Cost and operations
 
