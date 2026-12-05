@@ -11,6 +11,7 @@ import {
   Prisma,
 } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../database/prisma.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 
@@ -130,6 +131,44 @@ export class OrdersService {
       },
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  @Cron(CronExpression.EVERY_MINUTE)
+  async expireReservations(): Promise<void> {
+    const now = new Date();
+    const expired = await this.prisma.order.findMany({
+      where: {
+        status: OrderStatus.PENDING,
+        expiresAt: { lte: now },
+      },
+      select: { id: true },
+      take: 100,
+      orderBy: { expiresAt: 'asc' },
+    });
+
+    for (const candidate of expired) {
+      await this.prisma.$transaction(async (tx) => {
+        const order = await tx.order.findUnique({
+          where: { id: candidate.id },
+          include: { items: true },
+        });
+        if (!order || order.status !== OrderStatus.PENDING || !order.expiresAt || order.expiresAt > now) {
+          return;
+        }
+        const changed = await tx.order.updateMany({
+          where: { id: order.id, status: OrderStatus.PENDING, expiresAt: { lte: now } },
+          data: { status: OrderStatus.EXPIRED },
+        });
+        if (changed.count !== 1) return;
+
+        for (const item of order.items) {
+          await tx.ticketType.update({
+            where: { id: item.ticketTypeId },
+            data: { quantityReserved: { decrement: item.quantity } },
+          });
+        }
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    }
   }
 
   async cancel(customerId: string, orderId: string) {
