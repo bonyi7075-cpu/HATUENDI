@@ -25,7 +25,7 @@ export class NotificationsService {
         Destination: { ToAddresses: [email] },
         Content: { Simple: {
           Subject: { Data: subject, Charset: 'UTF-8' },
-          Body: { Text: { Data: `Hello ${firstName},\\n\\n${action}:\\n${link}\\n\\nIf you did not request this, you can ignore this email.\\n\\nHATUENDI`, Charset: 'UTF-8' } },
+          Body: { Text: { Data: `Hello ${firstName},\n\n${action}:\n${link}\n\nIf you did not request this, you can ignore this email.\n\nHATUENDI`, Charset: 'UTF-8' } },
         } },
       }));
     } catch (error) {
