@@ -23,7 +23,8 @@ export const Nav: React.FC = () => {
           {LINKS.map((l) => (
             <a key={l.href} href={l.href} className="transition-colors hover:text-ink">{l.label}</a>
           ))}
-          <a href={TICKETS_URL || '#tickets'} data-magnetic className="rounded-full bg-accent px-5 py-2 font-semibold text-on-accent transition-colors hover:bg-accent-hover">
+          <a href="/account" className="text-sm transition-colors hover:text-ink">My account</a>
+          <a href={TICKETS_URL || '/account'} data-magnetic className="rounded-full bg-accent px-5 py-2 font-semibold text-on-accent transition-colors hover:bg-accent-hover">
             Get tickets
           </a>
         </nav>
@@ -42,7 +43,8 @@ export const Nav: React.FC = () => {
           {LINKS.map((l) => (
             <a key={l.href} href={l.href} onClick={() => setOpen(false)} className="rounded-md py-3 text-ink">{l.label}</a>
           ))}
-          <a href={TICKETS_URL || '#tickets'} onClick={() => setOpen(false)} className="mt-2 rounded-full bg-accent py-3 text-center font-semibold text-on-accent">Get tickets</a>
+          <a href="/account" onClick={() => setOpen(false)} className="rounded-md py-3 text-ink">My account</a>
+          <a href={TICKETS_URL || '/account'} onClick={() => setOpen(false)} className="mt-2 rounded-full bg-accent py-3 text-center font-semibold text-on-accent">Get tickets</a>
         </nav>
       )}
     </header>

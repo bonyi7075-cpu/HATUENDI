@@ -46,7 +46,10 @@ export class AdminService {
     const [items, total] = await Promise.all([
       this.prisma.payment.findMany({
         skip, take, orderBy: { createdAt: 'desc' },
-        include: { order: { select: { orderNumber: true, customer: { select: { email: true } } } } },
+        select: {
+          id: true, provider: true, status: true, amountMinor: true, currency: true, createdAt: true,
+          order: { select: { orderNumber: true, customer: { select: { email: true } } } },
+        },
       }),
       this.prisma.payment.count(),
     ]);
