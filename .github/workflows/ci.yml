@@ -69,3 +69,14 @@ jobs:
         run: docker build -f backend/Dockerfile -t hatuendi-api:ci backend
       - name: Build web image
         run: docker build -f Dockerfile --build-arg VITE_API_BASE_URL=https://api.example.invalid/api/v1 -t hatuendi-web:ci .
+
+  terraform:
+    name: Terraform validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - name: Initialize without remote backend
+        run: terraform -chdir=infra/terraform init -backend=false -input=false
+      - name: Validate infrastructure
+        run: terraform -chdir=infra/terraform validate
