@@ -48,7 +48,8 @@ this command as an HTTP endpoint.
 - Provider callback handling and server-side verification before settlement.
 - Commission ledger entries and automatic QR ticket issuance after verified payment.
 - Customer ticket retrieval and online, duplicate-safe door check-in.
-- Admin overview, orders and payment reporting endpoints.
+- Admin overview, orders, payment reporting, staff access and audit-log endpoints.
+- Finance-controlled full-refund requests, approval/rejection tracking and ticket/inventory reversal after a provider refund reference is recorded.
 
 ## Security and operational controls
 
@@ -63,7 +64,7 @@ this command as an HTTP endpoint.
 
 No real merchant credentials have been configured and no live payment has been
 executed. Before launch, complete Daraja sandbox and Flutterwave test transactions,
-provider settlement reconciliation, refunds, durable email outbox/retries, password reset and
+provider settlement reconciliation and automated provider refund execution (current refunds are manually processed in the provider console and confirmed by finance), durable email outbox/retries, password reset and
 email verification, comprehensive payment/security/e2e tests, production key
 rotation, monitoring, backups and cloud deployment. Camera QR scanning uses the
 browser BarcodeDetector where supported; manual token entry remains the fallback.
