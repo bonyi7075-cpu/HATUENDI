@@ -168,7 +168,7 @@ export class AdminService {
       if (order.tickets.some(ticket => ticket.status === TicketStatus.USED)) {
         throw new BadRequestException('An order with checked-in tickets cannot be fully refunded');
       }
-      if (order.refunds.some(refund => [RefundStatus.REQUESTED, RefundStatus.PROCESSING, RefundStatus.SUCCEEDED].includes(refund.status))) {
+      if (order.refunds.some(refund => refund.status === RefundStatus.REQUESTED || refund.status === RefundStatus.PROCESSING || refund.status === RefundStatus.SUCCEEDED)) {
         throw new ConflictException('This order already has an active or completed refund');
       }
       const payment = order.payments.find(item => item.status === PaymentStatus.SUCCEEDED);
@@ -205,7 +205,7 @@ export class AdminService {
         include: { order: { include: { items: true, tickets: true } }, payment: true },
       });
       if (!refund) throw new NotFoundException('Refund not found');
-      if (![RefundStatus.REQUESTED, RefundStatus.PROCESSING].includes(refund.status)) {
+      if (refund.status !== RefundStatus.REQUESTED && refund.status !== RefundStatus.PROCESSING) {
         throw new BadRequestException('Only requested or processing refunds can be completed');
       }
       if (refund.order.tickets.some(ticket => ticket.status === TicketStatus.USED)) {
