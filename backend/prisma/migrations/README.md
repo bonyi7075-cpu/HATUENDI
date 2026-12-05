@@ -1,18 +1,26 @@
-# Database migration policy
+# Database migrations
 
-Prisma schema changes must ship with a reviewed SQL migration. Production deployments
-must run `npm run prisma:migrate:deploy`; never run `prisma db push` against production.
+The initial PostgreSQL migration is committed in
+`migrations/20261205000000_initial/migration.sql` and corresponds to
+`schema.prisma`.
 
-For the initial database, generate SQL from the reviewed schema with:
+## Local setup
+
+1. Create a PostgreSQL database and set `DATABASE_URL`.
+2. Install dependencies and generate the Prisma client.
+3. Apply committed migrations:
 
 ```sh
-npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > prisma/migrations/20261205000000_initial/migration.sql
+npm install
+npm run prisma:generate
+npm run prisma:migrate:deploy
 ```
 
-Review the SQL, commit it with this directory, and validate it against a disposable
-PostgreSQL database before deploying. The schema is the source of truth; do not hand-edit
-the generated SQL without reconciling the Prisma schema.
+For schema development, use `npm run prisma:migrate:dev` to create a new migration.
+Review and commit every generated migration with the matching schema change.
+Never use `prisma db push` against production.
 
-This repository does not yet contain the generated initial SQL migration. Do not deploy
-the API to a persistent environment until that migration is generated, committed, and
-tested.
+CI starts a disposable PostgreSQL 16 service and runs `prisma migrate deploy`
+against it before backend typecheck/build. This validates that committed migrations
+apply cleanly from an empty database. Production still requires a separately managed
+backup, restore rehearsal, and migration rollout procedure.
