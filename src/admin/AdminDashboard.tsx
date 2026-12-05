@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, CalendarDays, CheckCircle2, CreditCard, DoorOpen, LogOut, Plus, RefreshCw, Ticket, Users, Wallet } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -41,6 +41,12 @@ export default function AdminDashboard() {
   const [ticketForm, setTicketForm] = useState({ eventId: '', name: 'General admission', currency: 'KES', price: '', quantity: '100' });
   const [scanToken, setScanToken] = useState('');
   const [scanResult, setScanResult] = useState('');
+  const [scanning, setScanning] = useState(false);
+  const [scannerMessage, setScannerMessage] = useState('');
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const frameRef = useRef<number | null>(null);
+  const scanningRef = useRef(false);
 
   const load = useCallback(async (currentUser: User) => {
     setBusy(true); setError('');
@@ -105,6 +111,65 @@ export default function AdminDashboard() {
       name: ticketForm.name, currency: ticketForm.currency, priceMinor: Math.round(Number(ticketForm.price) * 100), quantityTotal: Number(ticketForm.quantity),
     });
   }
+
+  function stopScanner() {
+    scanningRef.current = false;
+    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+    frameRef.current = null;
+    streamRef.current?.getTracks().forEach(track => track.stop());
+    streamRef.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
+    setScanning(false);
+  }
+
+  async function startScanner() {
+    type Detector = { detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
+    type DetectorConstructor = new (options: { formats: string[] }) => Detector;
+    const BarcodeDetector = (window as unknown as { BarcodeDetector?: DetectorConstructor }).BarcodeDetector;
+    if (!BarcodeDetector) {
+      setScannerMessage('This browser does not support built-in QR scanning. Paste the QR token manually below.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      streamRef.current = stream;
+      if (!videoRef.current) { stopScanner(); return; }
+      videoRef.current.srcObject = stream;
+      await videoRef.current.play();
+      const detector = new BarcodeDetector({ formats: ['qr_code'] });
+      scanningRef.current = true;
+      setScanning(true);
+      setScannerMessage('Camera active. Hold the QR code steady inside the frame.');
+      const scanFrame = async () => {
+        if (!scanningRef.current || !videoRef.current) return;
+        try {
+          if (videoRef.current.readyState >= 2) {
+            const codes = await detector.detect(videoRef.current);
+            if (codes[0]?.rawValue) {
+              setScanToken(codes[0].rawValue);
+              setScannerMessage('QR captured. Press Verify and check in.');
+              stopScanner();
+              return;
+            }
+          }
+        } catch {
+          setScannerMessage('Could not read this QR code. Try again or paste the token.');
+        }
+        if (scanningRef.current) frameRef.current = requestAnimationFrame(() => void scanFrame());
+      };
+      frameRef.current = requestAnimationFrame(() => void scanFrame());
+    } catch {
+      setScannerMessage('Camera access failed. Allow camera permission or paste the QR token manually.');
+      stopScanner();
+    }
+  }
+
+  useEffect(() => () => {
+    scanningRef.current = false;
+    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+    streamRef.current?.getTracks().forEach(track => track.stop());
+  }, []);
+
   async function checkIn(e: FormEvent) {
     e.preventDefault(); setScanResult('');
     try {
@@ -174,7 +239,7 @@ export default function AdminDashboard() {
       {tab === 'Venues' && <section className="mt-8 grid gap-6 lg:grid-cols-2"><div className="rounded-2xl bg-white p-5"><h2 className="font-bold">Venue directory</h2><div className="mt-4 space-y-3">{venues.map(v=><div key={v.id} className="rounded-xl border p-4"><p className="font-semibold">{v.name}</p><p className="mt-1 text-sm text-[#68647a]">{v.address}, {v.city}</p></div>)}</div></div><form onSubmit={createVenue} className="rounded-2xl bg-white p-5"><h2 className="font-bold">Add venue</h2><div className="mt-4 grid gap-3">{[['name','Venue name'],['slug','URL slug'],['address','Street address'],['city','City'],['country','Country']].map(([key,label])=><label key={key} className="text-xs text-[#68647a]">{label}<input required className="mt-1 w-full rounded-lg border p-2 text-sm text-[#211d3a]" value={venueForm[key as keyof typeof venueForm]} onChange={e=>setVenueForm({...venueForm,[key]:e.target.value})}/></label>)}</div><button disabled={busy || !['SUPER_ADMIN','ADMIN'].includes(user.role)} className="mt-4 rounded-lg bg-[#ff7657] px-4 py-2 text-sm font-semibold disabled:opacity-40">Save venue</button></form></section>}
       {tab === 'Orders' && <section className="mt-8 overflow-x-auto rounded-2xl bg-white p-5"><h2 className="font-bold">Recent orders</h2><table className="mt-4 w-full min-w-[760px] text-left text-sm"><thead className="text-xs text-[#68647a]"><tr><th className="p-3">Order</th><th>Customer</th><th>Event / tickets</th><th>Total</th><th>Status</th><th>Created</th></tr></thead><tbody>{orders.map(o=><tr key={o.id} className="border-t"><td className="p-3 font-semibold">{o.orderNumber}</td><td>{o.customer.email}</td><td>{o.items.map(i=>i.ticketType.event.title+' × '+i.quantity).join(', ')}</td><td>{money(o.totalMinor,o.currency)}</td><td>{o.status}</td><td>{date(o.createdAt)}</td></tr>)}</tbody></table></section>}
       {tab === 'Payments' && <section className="mt-8 overflow-x-auto rounded-2xl bg-white p-5"><h2 className="font-bold">Payment transactions</h2><table className="mt-4 w-full min-w-[680px] text-left text-sm"><thead className="text-xs text-[#68647a]"><tr><th className="p-3">Order</th><th>Customer</th><th>Provider</th><th>Amount</th><th>Status</th><th>Created</th></tr></thead><tbody>{payments.map(p=><tr key={p.id} className="border-t"><td className="p-3 font-semibold">{p.order.orderNumber}</td><td>{p.order.customer.email}</td><td>{p.provider}</td><td>{money(p.amountMinor,p.currency)}</td><td>{p.status}</td><td>{date(p.createdAt)}</td></tr>)}</tbody></table></section>}
-      {tab === 'Check-in' && <section className="mt-8 max-w-xl rounded-2xl bg-white p-6"><h2 className="text-xl font-bold">Validate ticket</h2><p className="mt-2 text-sm text-[#68647a]">Scan the QR code with your scanner app and submit its token. A live API connection is required.</p><form onSubmit={checkIn} className="mt-5"><textarea required rows={4} value={scanToken} onChange={e=>setScanToken(e.target.value)} className="w-full rounded-xl border p-3 text-sm" placeholder="Paste scanned QR token here"/><button disabled={busy} className="mt-3 rounded-xl bg-[#211d3a] px-5 py-3 text-sm font-semibold text-white">Verify and check in</button></form>{scanResult && <p className="mt-4 rounded-xl bg-[#f1eee7] p-4 text-sm font-semibold">{scanResult}</p>}</section>}
+      {tab === 'Check-in' && <section className="mt-8 max-w-xl rounded-2xl bg-white p-6"><h2 className="text-xl font-bold">Validate ticket</h2><p className="mt-2 text-sm text-[#68647a]">Use a camera-enabled browser to scan a QR code, or paste its token manually. Online API access is required.</p><div className="mt-5 space-y-3"><video ref={videoRef} muted playsInline className={scanning ? 'w-full rounded-xl bg-black' : 'hidden'} />{scanning ? <button type="button" onClick={stopScanner} className="rounded-xl border px-4 py-2 text-sm">Stop camera</button> : <button type="button" onClick={() => void startScanner()} className="rounded-xl bg-[#ff7657] px-4 py-2 text-sm font-semibold">Start camera scanner</button>}{scannerMessage && <p className="text-sm text-[#68647a]">{scannerMessage}</p>}</div><form onSubmit={checkIn} className="mt-5"><textarea required rows={4} value={scanToken} onChange={e=>setScanToken(e.target.value)} className="w-full rounded-xl border p-3 text-sm" placeholder="Scanned QR token appears here, or paste it manually"/><button disabled={busy} className="mt-3 rounded-xl bg-[#211d3a] px-5 py-3 text-sm font-semibold text-white">Verify and check in</button></form>{scanResult && <p className="mt-4 rounded-xl bg-[#f1eee7] p-4 text-sm font-semibold">{scanResult}</p>}</section>}
     </main>
   </div>;
 }
