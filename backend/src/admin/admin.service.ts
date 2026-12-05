@@ -81,7 +81,7 @@ export class AdminService {
 
   usersList() {
     return this.prisma.user.findMany({
-      where: { role: { not: Role.CUSTOMER } },
+      take: 100,
       select: { id: true, email: true, firstName: true, lastName: true, role: true, isActive: true, createdAt: true },
       orderBy: [{ role: 'asc' }, { createdAt: 'desc' }],
     });
