@@ -79,7 +79,7 @@ export class EventsService {
   async updateEvent(id: string, dto: UpdateEventDto) {
     const event = await this.prisma.event.findUnique({ where: { id } });
     if (!event) throw new NotFoundException('Event not found');
-    if (![EventStatus.DRAFT, EventStatus.REVIEW].includes(event.status)) {
+    if (event.status !== EventStatus.DRAFT && event.status !== EventStatus.REVIEW) {
       throw new BadRequestException('Only draft or review events can be edited');
     }
 
