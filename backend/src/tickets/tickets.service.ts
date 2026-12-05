@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createTicketToken, hashTicketToken, verifyTicketToken } from '../security/qr-token';
 import { PrismaService } from '../database/prisma.service';
 
 @Injectable()
@@ -24,11 +24,10 @@ export class TicketsService {
   }
 
   async checkIn(token: string, staffId: string) {
-    const [ticketId, signature] = token.split('.');
-    if (!ticketId || !signature || !this.safeEqual(signature, this.signature(ticketId))) {
-      throw new UnauthorizedException('Invalid ticket QR code');
-    }
-    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const secret = this.config.get<string>('QR_SIGNING_SECRET') || '';
+    const ticketId = verifyTicketToken(token, secret);
+    if (!ticketId) throw new UnauthorizedException('Invalid ticket QR code');
+    const tokenHash = hashTicketToken(token);
     return this.prisma.$transaction(async tx => {
       const ticket = await tx.ticket.findUnique({
         where: { tokenHash },
@@ -55,15 +54,7 @@ export class TicketsService {
   }
 
   private tokenFor(id: string) {
-    return id + '.' + this.signature(id);
-  }
-  private signature(id: string) {
-    const secret = this.config.get<string>('QR_SIGNING_SECRET');
-    if (!secret || secret.length < 32) throw new Error('QR_SIGNING_SECRET must contain at least 32 characters');
-    return createHmac('sha256', secret).update(id).digest('hex');
-  }
-  private safeEqual(a: string, b: string) {
-    const left = Buffer.from(a); const right = Buffer.from(b);
-    return left.length === right.length && timingSafeEqual(left, right);
+    const secret = this.config.get<string>('QR_SIGNING_SECRET') || '';
+    return createTicketToken(id, secret);
   }
 }

@@ -1,7 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Currency, OrderStatus, PaymentProvider, PaymentStatus, Prisma } from '@prisma/client';
-import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createTicketToken, hashTicketToken } from '../security/qr-token';
 import { PrismaService } from '../database/prisma.service';
 import { InitiatePaymentDto } from './dto/initiate-payment.dto';
 
@@ -130,14 +131,13 @@ export class PaymentsService {
         if (!ticketType) throw new ConflictException('Ticket type no longer exists');
         for (let index = 0; index < item.quantity; index += 1) {
           const ticketId = randomBytes(16).toString('hex');
-          const signature = createHmac('sha256', qrSecret).update(ticketId).digest('hex');
-          const qrToken = ticketId + '.' + signature;
+          const qrToken = createTicketToken(ticketId, qrSecret);
           await tx.ticket.create({
             data: {
               id: ticketId,
               orderId: payment.orderId,
               eventId: ticketType.eventId,
-              tokenHash: createHash('sha256').update(qrToken).digest('hex'),
+              tokenHash: hashTicketToken(qrToken),
             },
           });
         }

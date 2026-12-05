@@ -18,7 +18,8 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy",
-    "prisma:studio": "prisma studio"
+    "prisma:studio": "prisma studio",
+    "test": "node --import tsx --test src/security/*.test.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
