@@ -300,8 +300,8 @@ export class AdminService {
     return this.prisma.$transaction(async tx => {
       const refund = await tx.refund.findUnique({ where: { id: refundId } });
       if (!refund) throw new NotFoundException('Refund not found');
-      if (![RefundStatus.REQUESTED, RefundStatus.PROCESSING].includes(refund.status)) {
-        throw new BadRequestException('Only pending refunds can be rejected');
+      if (refund.status !== RefundStatus.REQUESTED) {
+        throw new BadRequestException('Only unsubmitted refund requests can be rejected');
       }
       const updated = await tx.refund.updateMany({
         where: { id: refundId, status: RefundStatus.REQUESTED },
