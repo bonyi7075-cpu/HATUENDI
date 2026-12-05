@@ -88,10 +88,9 @@ by the repository owner before deployment.
 
 The codebase includes payment initiation and verification, order inventory
 reservations, QR ticket issuance/check-in, staff controls, audit logging and
-finance-controlled refunds. It is **not yet approved for live ticket sales**:
+finance-controlled refunds, email verification and password recovery. It is **not yet approved for live ticket sales**:
 Daraja/Flutterwave sandbox acceptance tests, payment settlement reconciliation,
-late-payment handling, refund settlement confirmation, email outbox/retries,
-password reset/email verification, broader end-to-end/security testing, cloud
+late-payment handling, refund settlement confirmation, durable email outbox/retries, broader end-to-end/security testing, cloud
 provisioning, monitoring and backup/restore rehearsals remain launch prerequisites.
 
 All platform implementation work is currently on the chained draft pull requests.
