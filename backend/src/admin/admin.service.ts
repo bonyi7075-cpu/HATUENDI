@@ -166,7 +166,7 @@ export class AdminService {
         include: { payments: true, refunds: true, tickets: true },
       });
       if (!order) throw new NotFoundException('Order not found');
-      if (order.status !== OrderStatus.PAID) throw new BadRequestException('Only paid orders can be refunded');
+      if (order.status !== OrderStatus.PAID && order.status !== OrderStatus.PAYMENT_REVIEW) throw new BadRequestException('Only paid or payment-review orders can be refunded');
       if (order.tickets.some(ticket => ticket.status === TicketStatus.USED)) {
         throw new BadRequestException('An order with checked-in tickets cannot be fully refunded');
       }
@@ -267,7 +267,7 @@ export class AdminService {
       if (paymentChanged.count !== 1) throw new ConflictException('Payment is not in a refundable state');
 
       const orderChanged = await tx.order.updateMany({
-        where: { id: refund.orderId, status: OrderStatus.PAID },
+        where: { id: refund.orderId, status: { in: [OrderStatus.PAID, OrderStatus.PAYMENT_REVIEW] } },
         data: { status: OrderStatus.REFUNDED },
       });
       if (orderChanged.count !== 1) throw new ConflictException('Order is not in a refundable state');
@@ -276,7 +276,7 @@ export class AdminService {
         where: { orderId: refund.orderId, status: TicketStatus.VALID },
         data: { status: TicketStatus.REFUNDED },
       });
-      for (const item of refund.order.items) {
+      if (refund.order.status === OrderStatus.PAID) for (const item of refund.order.items) {
         const stock = await tx.ticketType.updateMany({
           where: { id: item.ticketTypeId, quantitySold: { gte: item.quantity } },
           data: { quantitySold: { decrement: item.quantity } },

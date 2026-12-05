@@ -37,6 +37,7 @@ enum OrderStatus {
   CANCELLED
   REFUNDED
   PARTIALLY_REFUNDED
+  PAYMENT_REVIEW
 }
 
 enum PaymentStatus {

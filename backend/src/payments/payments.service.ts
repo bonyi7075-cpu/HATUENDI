@@ -107,17 +107,61 @@ export class PaymentsService {
   }
 
   private async markPaid(paymentId: string, receipt: string, providerPayload: JsonRecord) {
-    const settledOrderId = await this.prisma.$transaction(async tx => {
+    const result = await this.prisma.$transaction(async tx => {
       const payment = await tx.payment.findUnique({ where: { id: paymentId }, include: { order: { include: { items: true } } } });
-      if (!payment || payment.status === PaymentStatus.SUCCEEDED) return null;
-      if (payment.order.status !== OrderStatus.PENDING || !payment.order.expiresAt || payment.order.expiresAt < new Date()) {
-        throw new ConflictException('Order reservation has expired');
+      if (!payment || payment.status === PaymentStatus.SUCCEEDED) return { orderId: null as string | null, latePayment: false };
+      const now = new Date();
+      const reservationExpired = !payment.order.expiresAt || payment.order.expiresAt <= now;
+      const normalSettlement = payment.order.status === OrderStatus.PENDING && !reservationExpired;
+
+      if (!normalSettlement) {
+        const canFlagForReview = payment.order.status === OrderStatus.EXPIRED ||
+          payment.order.status === OrderStatus.CANCELLED ||
+          (payment.order.status === OrderStatus.PENDING && reservationExpired);
+        if (!canFlagForReview) throw new ConflictException('Order is not eligible for payment settlement');
+
+        const p = await tx.payment.updateMany({
+          where: { id: payment.id, status: { in: [PaymentStatus.INITIATED, PaymentStatus.PENDING] } },
+          data: { status: PaymentStatus.SUCCEEDED, providerPayload: providerPayload as Prisma.InputJsonValue, verifiedAt: now },
+        });
+        if (p.count !== 1) return { orderId: null as string | null, latePayment: false };
+
+        if (payment.order.status === OrderStatus.PENDING) {
+          for (const item of payment.order.items) {
+            const released = await tx.ticketType.updateMany({
+              where: { id: item.ticketTypeId, quantityReserved: { gte: item.quantity } },
+              data: { quantityReserved: { decrement: item.quantity } },
+            });
+            if (released.count !== 1) throw new ConflictException('Expired reservation inventory could not be released');
+          }
+        }
+
+        const moved = await tx.order.updateMany({
+          where: { id: payment.orderId, status: payment.order.status },
+          data: { status: OrderStatus.PAYMENT_REVIEW },
+        });
+        if (moved.count !== 1) throw new ConflictException('Order state changed during late-payment review');
+
+        await tx.paymentAttempt.create({
+          data: { paymentId, status: PaymentStatus.SUCCEEDED, providerRef: receipt, message: 'Provider verified a late payment; manual finance review required' },
+        });
+        await tx.auditLog.create({
+          data: {
+            actorId: payment.order.customerId,
+            action: 'LATE_PAYMENT_REVIEW_REQUIRED',
+            entityType: 'Payment',
+            entityId: payment.id,
+            metadata: { orderNumber: payment.order.orderNumber, amountMinor: payment.amountMinor, currency: payment.currency, provider: payment.provider, receipt },
+          },
+        });
+        return { orderId: payment.orderId, latePayment: true };
       }
+
       const p = await tx.payment.updateMany({
         where: { id: payment.id, status: { in: [PaymentStatus.INITIATED, PaymentStatus.PENDING] } },
-        data: { status: PaymentStatus.SUCCEEDED, providerPayload: providerPayload as Prisma.InputJsonValue, verifiedAt: new Date() },
+        data: { status: PaymentStatus.SUCCEEDED, providerPayload: providerPayload as Prisma.InputJsonValue, verifiedAt: now },
       });
-      if (p.count !== 1) return null;
+      if (p.count !== 1) return { orderId: null as string | null, latePayment: false };
       const o = await tx.order.updateMany({ where: { id: payment.orderId, status: OrderStatus.PENDING }, data: { status: OrderStatus.PAID } });
       if (o.count !== 1) throw new ConflictException('Order was already processed');
       const qrSecret = this.config.get<string>('QR_SIGNING_SECRET');
@@ -134,12 +178,7 @@ export class PaymentsService {
           const ticketId = randomBytes(16).toString('hex');
           const qrToken = createTicketToken(ticketId, qrSecret);
           await tx.ticket.create({
-            data: {
-              id: ticketId,
-              orderId: payment.orderId,
-              eventId: ticketType.eventId,
-              tokenHash: hashTicketToken(qrToken),
-            },
+            data: { id: ticketId, orderId: payment.orderId, eventId: ticketType.eventId, tokenHash: hashTicketToken(qrToken) },
           });
         }
       }
@@ -156,10 +195,12 @@ export class PaymentsService {
         entityId: payment.id,
         metadata: { provider: payment.provider, orderNumber: payment.order.orderNumber, amountMinor: payment.amountMinor, currency: payment.currency },
       } });
-      return payment.orderId;
+      return { orderId: payment.orderId, latePayment: false };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
-    if (settledOrderId) await this.notifications.sendTicketConfirmation(settledOrderId);
+    if (result.orderId && !result.latePayment) {
+      await this.notifications.sendTicketConfirmation(result.orderId);
+    }
   }
 
   private async failPayment(id: string, message: string) {
