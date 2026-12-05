@@ -579,7 +579,8 @@ resource "aws_ecs_service" "api" {
   depends_on = [
     aws_lb_listener.https,
     aws_iam_role_policy_attachment.execution,
-    aws_iam_role_policy.secrets
+    aws_iam_role_policy.secrets,
+    aws_iam_role_policy.ses_send
   ]
   tags = local.tags
 }

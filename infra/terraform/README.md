@@ -11,7 +11,7 @@ latency before choosing the production region.
 - Configure an encrypted, versioned remote Terraform state backend with locking.
   Do not use local state for production.
 - Request/validate an ACM certificate in the same AWS region for the public hostname.
-- Verify the sender domain/email in Amazon SES in the selected region and provide its identity ARN and sender address.
+- Verify the sender domain/email in Amazon SES in the selected region and provide its identity ARN and sender address. The API sends ticket confirmation emails using the ECS task role; durable email retry/outbox handling still needs to be completed before launch.
 - Create a DNS record pointing the hostname to the ALB after apply.
 - Supply sensitive values through a secret manager or `TF_VAR_*` environment
   variables. Do not commit a real `terraform.tfvars`.
