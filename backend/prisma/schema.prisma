@@ -62,6 +62,11 @@ enum TicketStatus {
   REFUNDED
 }
 
+enum AccountTokenPurpose {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
 enum RefundStatus {
   REQUESTED
   PROCESSING
@@ -85,6 +90,8 @@ model User {
   sessions     Session[]
   createdEvents Event[]  @relation("EventCreator")
   checkIns     CheckIn[] @relation("CheckInStaff")
+  accountTokens AccountToken[]
+  emailVerifiedAt DateTime?
 
   @@index([role, isActive])
 }
@@ -98,6 +105,19 @@ model Session {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, expiresAt])
+}
+
+model AccountToken {
+  id        String              @id @default(cuid())
+  tokenHash String              @unique
+  userId    String
+  purpose   AccountTokenPurpose
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime            @default(now())
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, expiresAt])
 }
 
 model Venue {

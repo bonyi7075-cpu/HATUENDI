@@ -36,6 +36,7 @@ async function main(): Promise<void> {
       lastName,
       role: Role.SUPER_ADMIN,
       isActive: true,
+      emailVerifiedAt: new Date(),
     },
     select: { id: true, email: true, role: true },
   });

@@ -13,6 +13,26 @@ export class NotificationsService {
     this.ses = new SESv2Client({ region: config.get<string>('AWS_REGION') || 'af-south-1' });
   }
 
+  async sendAccountAction(email: string, firstName: string, subject: string, link: string, action: string): Promise<void> {
+    const from = this.config.get<string>('SES_FROM_EMAIL');
+    if (!from) {
+      this.logger.warn('Account email skipped: SES_FROM_EMAIL is not configured');
+      return;
+    }
+    try {
+      await this.ses.send(new SendEmailCommand({
+        FromEmailAddress: from,
+        Destination: { ToAddresses: [email] },
+        Content: { Simple: {
+          Subject: { Data: subject, Charset: 'UTF-8' },
+          Body: { Text: { Data: `Hello ${firstName},\\n\\n${action}:\\n${link}\\n\\nIf you did not request this, you can ignore this email.\\n\\nHATUENDI`, Charset: 'UTF-8' } },
+        } },
+      }));
+    } catch (error) {
+      this.logger.error('Account email delivery failed: ' + (error instanceof Error ? error.message : 'unknown error'));
+    }
+  }
+
   async sendTicketConfirmation(orderId: string): Promise<void> {
     const from = this.config.get<string>('SES_FROM_EMAIL');
     const secret = this.config.get<string>('QR_SIGNING_SECRET') || '';

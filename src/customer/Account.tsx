@@ -17,7 +17,9 @@ const fmt = (value: string) => new Date(value).toLocaleString('en-KE', { dateSty
 
 export default function Account() {
   const [user,setUser] = useState<User|null>(null);
-  const [mode,setMode] = useState<'login'|'register'>('login');
+  const [mode,setMode] = useState<'login'|'register'|'forgot'|'reset'>('login');
+  const [authNotice,setAuthNotice] = useState('');
+  const [resetToken,setResetToken] = useState('');
   const [form,setForm] = useState({ email:'', password:'', firstName:'', lastName:'', phone:'' });
   const [events,setEvents] = useState<EventItem[]>([]);
   const [orders,setOrders] = useState<Order[]>([]);
@@ -41,17 +43,55 @@ export default function Account() {
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to refresh account'); }
     finally { setBusy(false); }
   }, []);
-  useEffect(() => { api<{user:User}>('/auth/me').then(x=>setUser(x.user)).catch(()=>setUser(null)); }, []);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const verificationToken = params.get('verify');
+    const passwordToken = params.get('reset');
+    if (verificationToken) {
+      api('/auth/verify-email',{method:'POST',body:JSON.stringify({token:verificationToken})})
+        .then(()=>setAuthNotice('Email verified. You can now sign in.'))
+        .catch(err=>setAuthNotice(err instanceof Error?err.message:'Unable to verify email'));
+      window.history.replaceState({},'',window.location.pathname);
+    }
+    if (passwordToken) {
+      setResetToken(passwordToken); setMode('reset');
+      window.history.replaceState({},'',window.location.pathname);
+    }
+    api<{user:User}>('/auth/me').then(x=>setUser(x.user)).catch(()=>setUser(null));
+  }, []);
   useEffect(() => { if(user) void refresh(); }, [user,refresh]);
 
   async function authenticate(e:FormEvent) {
-    e.preventDefault(); setBusy(true); setError('');
+    e.preventDefault(); setBusy(true); setError(''); setAuthNotice('');
     try {
-      const path = mode === 'login' ? '/auth/login' : '/auth/register';
-      const body = mode === 'login' ? { email:form.email,password:form.password } : form;
-      const result = await api<{user:User}>(path,{method:'POST',body:JSON.stringify(body)});
+      if (mode === 'forgot') {
+        await api('/auth/password/forgot',{method:'POST',body:JSON.stringify({email:form.email})});
+        setAuthNotice('If an account exists for that email, a password reset link will be sent.');
+        return;
+      }
+      if (mode === 'reset') {
+        await api('/auth/password/reset',{method:'POST',body:JSON.stringify({token:resetToken,password:form.password})});
+        setAuthNotice('Your password has been changed. Please sign in with your new password.');
+        setForm({...form,password:''}); setMode('login');
+        return;
+      }
+      if (mode === 'register') {
+        await api('/auth/register',{method:'POST',body:JSON.stringify(form)});
+        setAuthNotice('Account created. Check your email for a verification link before signing in.');
+        setMode('login');
+        return;
+      }
+      const result = await api<{user:User}>('/auth/login',{method:'POST',body:JSON.stringify({email:form.email,password:form.password})});
       setUser(result.user);
-    } catch(err) { setError(err instanceof Error ? err.message : 'Unable to authenticate'); }
+    } catch(err) { setError(err instanceof Error ? err.message : 'Unable to continue'); }
+    finally { setBusy(false); }
+  }
+  async function resendVerification() {
+    setBusy(true); setError('');
+    try {
+      await api('/auth/resend-verification',{method:'POST',body:JSON.stringify({email:form.email})});
+      setAuthNotice('If your account needs verification, a new link will be sent.');
+    } catch(err) { setError(err instanceof Error?err.message:'Unable to resend verification'); }
     finally { setBusy(false); }
   }
   async function buy(event:EventItem) {
@@ -89,12 +129,15 @@ export default function Account() {
       <form onSubmit={authenticate} className="mt-8 rounded-3xl border border-white/10 bg-white/5 p-7">
         <h1 className="text-3xl font-bold">{mode==='login'?'Welcome back':'Create your account'}</h1><p className="mt-2 text-sm text-white/60">Manage your bookings and event tickets.</p>
         {mode==='register'&&<div className="mt-6 grid grid-cols-2 gap-3"><input required placeholder="First name" className="rounded-xl bg-black/20 p-3" value={form.firstName} onChange={e=>setForm({...form,firstName:e.target.value})}/><input required placeholder="Last name" className="rounded-xl bg-black/20 p-3" value={form.lastName} onChange={e=>setForm({...form,lastName:e.target.value})}/></div>}
-        <input required type="email" placeholder="Email address" className="mt-4 w-full rounded-xl bg-black/20 p-3" value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/>
-        <input required minLength={10} type="password" placeholder="Password (10+ characters)" className="mt-3 w-full rounded-xl bg-black/20 p-3" value={form.password} onChange={e=>setForm({...form,password:e.target.value})}/>
+        {mode!=='reset'&&<input required type="email" placeholder="Email address" className="mt-4 w-full rounded-xl bg-black/20 p-3" value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/>}
+        {mode!=='forgot'&&<input required minLength={10} type="password" placeholder={mode==='reset'?'New password (10+ characters)':'Password (10+ characters)'} className="mt-3 w-full rounded-xl bg-black/20 p-3" value={form.password} onChange={e=>setForm({...form,password:e.target.value})}/>}
         {mode==='register'&&<input placeholder="Phone (optional)" className="mt-3 w-full rounded-xl bg-black/20 p-3" value={form.phone} onChange={e=>setForm({...form,phone:e.target.value})}/>}
         {error&&<p className="mt-4 text-sm text-red-300">{error}</p>}
-        <button disabled={busy} className="mt-5 w-full rounded-xl bg-[#ff7657] p-3 font-semibold text-[#17152c]">{busy?'Please wait…':mode==='login'?'Sign in':'Create account'}</button>
-        <button type="button" onClick={()=>setMode(mode==='login'?'register':'login')} className="mt-4 w-full text-sm text-white/60">{mode==='login'?'New to HATUENDI? Create an account':'Already registered? Sign in'}</button>
+        {authNotice&&<p className="mt-4 text-sm text-emerald-300">{authNotice}</p>}
+        <button disabled={busy} className="mt-5 w-full rounded-xl bg-[#ff7657] p-3 font-semibold text-[#17152c]">{busy?'Please wait…':mode==='login'?'Sign in':mode==='register'?'Create account':mode==='forgot'?'Send reset link':'Change password'}</button>
+        {mode==='login'&&<><button type="button" onClick={()=>setMode('forgot')} className="mt-3 w-full text-sm text-white/60">Forgot your password?</button><button type="button" disabled={busy||!form.email} onClick={()=>void resendVerification()} className="mt-2 w-full text-sm text-white/60">Resend verification email</button></>}
+        {mode!=='login'&&<button type="button" onClick={()=>{setMode('login');setError('');setAuthNotice('');}} className="mt-4 w-full text-sm text-white/60">Back to sign in</button>}
+        {mode==='login'&&<button type="button" onClick={()=>setMode('register')} className="mt-4 w-full text-sm text-white/60">New to HATUENDI? Create an account</button>}
       </form><a href="/" className="mt-5 block text-center text-sm text-white/50">Back to HATUENDI</a>
     </div>
   </main>;
