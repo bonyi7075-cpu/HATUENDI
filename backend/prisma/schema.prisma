@@ -1,0 +1,348 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  FINANCE
+  EVENT_OPERATIONS
+  DOOR_STAFF
+  CUSTOMER
+}
+
+enum Currency {
+  KES
+  USD
+}
+
+enum EventStatus {
+  DRAFT
+  REVIEW
+  PUBLISHED
+  SOLD_OUT
+  COMPLETED
+  CANCELLED
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  EXPIRED
+  CANCELLED
+  REFUNDED
+  PARTIALLY_REFUNDED
+  PAYMENT_REVIEW
+}
+
+enum PaymentStatus {
+  INITIATED
+  PENDING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum PaymentProvider {
+  DARAJA
+  FLUTTERWAVE
+  MANUAL
+}
+
+enum TicketStatus {
+  VALID
+  USED
+  CANCELLED
+  REFUNDED
+}
+
+enum AccountTokenPurpose {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum RefundStatus {
+  REQUESTED
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  REJECTED
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  firstName    String
+  lastName     String
+  phone        String?
+  role         Role      @default(CUSTOMER)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  orders       Order[]
+  sessions     Session[]
+  createdEvents Event[]  @relation("EventCreator")
+  checkIns     CheckIn[] @relation("CheckInStaff")
+  accountTokens AccountToken[]
+  emailVerifiedAt DateTime?
+
+  @@index([role, isActive])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model AccountToken {
+  id        String              @id @default(cuid())
+  tokenHash String              @unique
+  userId    String
+  purpose   AccountTokenPurpose
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime            @default(now())
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, expiresAt])
+}
+
+model Venue {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  address     String
+  city        String
+  country     String   @default("Kenya")
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  events      Event[]
+}
+
+model Artist {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  bio         String?
+  imageUrl    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  events      EventArtist[]
+}
+
+model Event {
+  id          String      @id @default(cuid())
+  title       String
+  slug        String      @unique
+  description String
+  status      EventStatus @default(DRAFT)
+  startsAt    DateTime
+  endsAt      DateTime
+  publishedAt DateTime?
+  venueId     String
+  creatorId   String
+  coverImage  String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  venue       Venue       @relation(fields: [venueId], references: [id])
+  creator     User        @relation("EventCreator", fields: [creatorId], references: [id])
+  artists     EventArtist[]
+  ticketTypes TicketType[]
+  tickets     Ticket[]
+
+  @@index([status, startsAt])
+  @@index([venueId])
+}
+
+model EventArtist {
+  eventId  String
+  artistId String
+  position Int      @default(0)
+  event    Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  artist   Artist   @relation(fields: [artistId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, artistId])
+  @@index([artistId])
+}
+
+model TicketType {
+  id               String   @id @default(cuid())
+  eventId          String
+  name             String
+  description      String?
+  currency         Currency
+  priceMinor       Int
+  quantityTotal    Int
+  quantityReserved Int      @default(0)
+  quantitySold     Int      @default(0)
+  salesStart       DateTime?
+  salesEnd         DateTime?
+  commissionRate   Decimal  @default(0.10) @db.Decimal(5, 4)
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  event            Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  orderItems       OrderItem[]
+
+  @@index([eventId, isActive])
+}
+
+model Order {
+  id            String      @id @default(cuid())
+  orderNumber   String      @unique
+  customerId    String
+  currency      Currency
+  subtotalMinor Int
+  commissionMinor Int      @default(0)
+  totalMinor    Int
+  status        OrderStatus @default(PENDING)
+  expiresAt     DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  customer      User        @relation(fields: [customerId], references: [id])
+  items         OrderItem[]
+  payments      Payment[]
+  tickets       Ticket[]
+  commissions   CommissionLedgerEntry[]
+  refunds       Refund[]
+
+  @@index([customerId, createdAt])
+  @@index([status, expiresAt])
+}
+
+model OrderItem {
+  id                String     @id @default(cuid())
+  orderId           String
+  ticketTypeId      String
+  quantity          Int
+  unitPriceMinor    Int
+  commissionRate    Decimal    @db.Decimal(5, 4)
+  commissionMinor   Int
+  order              Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  ticketType         TicketType @relation(fields: [ticketTypeId], references: [id])
+
+  @@index([ticketTypeId])
+}
+
+model Payment {
+  id                String          @id @default(cuid())
+  orderId           String
+  provider          PaymentProvider
+  providerReference String?
+  currency          Currency
+  amountMinor       Int
+  status            PaymentStatus   @default(INITIATED)
+  idempotencyKey    String          @unique
+  verifiedAt        DateTime?
+  providerPayload   Json?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  order             Order           @relation(fields: [orderId], references: [id])
+  attempts          PaymentAttempt[]
+  refunds           Refund[]
+
+  @@unique([provider, providerReference])
+  @@index([orderId, status])
+}
+
+model PaymentAttempt {
+  id          String        @id @default(cuid())
+  paymentId   String
+  status      PaymentStatus
+  providerRef String?
+  message     String?
+  createdAt   DateTime      @default(now())
+  payment     Payment       @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId, createdAt])
+}
+
+model Ticket {
+  id         String       @id @default(cuid())
+  orderId    String
+  eventId    String
+  tokenHash  String       @unique
+  status     TicketStatus @default(VALID)
+  issuedAt   DateTime     @default(now())
+  usedAt     DateTime?
+  order      Order        @relation(fields: [orderId], references: [id])
+  event      Event        @relation(fields: [eventId], references: [id])
+  checkIns   CheckIn[]
+
+  @@index([eventId, status])
+}
+
+model CheckIn {
+  id        String   @id @default(cuid())
+  ticketId  String
+  eventId   String
+  staffId   String
+  checkedAt DateTime @default(now())
+  ticket    Ticket   @relation(fields: [ticketId], references: [id])
+  staff     User     @relation("CheckInStaff", fields: [staffId], references: [id])
+
+  @@unique([ticketId])
+  @@index([eventId, checkedAt])
+}
+
+model CommissionLedgerEntry {
+  id              String   @id @default(cuid())
+  orderId         String
+  currency        Currency
+  rate            Decimal  @db.Decimal(5, 4)
+  grossMinor      Int
+  commissionMinor Int
+  createdAt       DateTime @default(now())
+  order           Order    @relation(fields: [orderId], references: [id])
+
+  @@index([currency, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId])
+}
+
+model Refund {
+  id               String       @id @default(cuid())
+  orderId          String
+  paymentId        String
+  requestedBy      String
+  processedBy      String?
+  reason           String
+  amountMinor      Int
+  currency         Currency
+  status           RefundStatus @default(REQUESTED)
+  providerReference String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  order            Order        @relation(fields: [orderId], references: [id])
+  payment          Payment      @relation(fields: [paymentId], references: [id])
+
+  @@index([orderId, status])
+  @@index([paymentId, status])
+}

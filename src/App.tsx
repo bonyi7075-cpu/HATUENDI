@@ -1,3 +1,5 @@
+import AdminDashboard from './admin/AdminDashboard';
+import Account from './customer/Account';
 import { Nav } from './components/Nav';
 import { Hero } from './components/Hero';
 import { Marquee } from './components/Marquee';
@@ -13,6 +15,8 @@ import { Footer } from './components/Footer';
 import { Ambient, Reveal } from './site/effects';
 
 export default function App() {
+  if (window.location.pathname.startsWith('/admin')) return <AdminDashboard />;
+  if (window.location.pathname.startsWith('/account')) return <Account />;
   return (
     <>
       <Ambient />

@@ -1,0 +1,86 @@
+name: Deploy HATUENDI to AWS
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Optional immutable image tag (defaults to commit SHA)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: Build and deploy production images
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      IMAGE_TAG: ${{ inputs.image_tag || github.sha }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Sign in to Amazon ECR
+        id: ecr
+        shell: bash
+        run: |
+          ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
+          REGISTRY="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+          echo "registry=$REGISTRY" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push API image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          docker build -f backend/Dockerfile -t "$REGISTRY/hatuendi-api:$IMAGE_TAG" backend
+          docker push "$REGISTRY/hatuendi-api:$IMAGE_TAG"
+
+      - name: Build and push web image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+        run: |
+          test -n "$VITE_API_BASE_URL"
+          docker build -f Dockerfile --build-arg "VITE_API_BASE_URL=$VITE_API_BASE_URL" -t "$REGISTRY/hatuendi-web:$IMAGE_TAG" .
+          docker push "$REGISTRY/hatuendi-web:$IMAGE_TAG"
+
+      - name: Register API task definition
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          aws ecs describe-task-definition --task-definition hatuendi-api --query taskDefinition > api-task.json
+          jq --arg image "$REGISTRY/hatuendi-api:$IMAGE_TAG" '
+            del(.taskDefinitionArn,.revision,.status,.requiresAttributes,.compatibilities,.registeredAt,.registeredBy)
+            | .containerDefinitions[0].image = $image
+          ' api-task.json > api-task-new.json
+          API_TASK_ARN="$(aws ecs register-task-definition --cli-input-json file://api-task-new.json --query taskDefinition.taskDefinitionArn --output text)"
+          echo "API_TASK_ARN=$API_TASK_ARN" >> "$GITHUB_ENV"
+
+      - name: Register web task definition
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          aws ecs describe-task-definition --task-definition hatuendi-web --query taskDefinition > web-task.json
+          jq --arg image "$REGISTRY/hatuendi-web:$IMAGE_TAG" '
+            del(.taskDefinitionArn,.revision,.status,.requiresAttributes,.compatibilities,.registeredAt,.registeredBy)
+            | .containerDefinitions[0].image = $image
+          ' web-task.json > web-task-new.json
+          WEB_TASK_ARN="$(aws ecs register-task-definition --cli-input-json file://web-task-new.json --query taskDefinition.taskDefinitionArn --output text)"
+          echo "WEB_TASK_ARN=$WEB_TASK_ARN" >> "$GITHUB_ENV"
+
+      - name: Deploy ECS services
+        run: |
+          aws ecs update-service --cluster hatuendi-cluster --service hatuendi-api --task-definition "$API_TASK_ARN" >/dev/null
+          aws ecs update-service --cluster hatuendi-cluster --service hatuendi-web --task-definition "$WEB_TASK_ARN" >/dev/null
+          aws ecs wait services-stable --cluster hatuendi-cluster --services hatuendi-api hatuendi-web

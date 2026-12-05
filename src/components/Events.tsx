@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { CalendarDays, CalendarPlus, Clock, MapPin, Music, ShieldCheck, Users } from 'lucide-react';
 import { ABOUT, EVENTS, SiteEvent, TICKETS_URL } from '../site/siteConfig';
 
@@ -27,8 +27,32 @@ const downloadIcs = (e: SiteEvent) => {
   URL.revokeObjectURL(a.href);
 };
 
+type ApiEvent = { title: string; description: string; startsAt: string; venue: { name: string; city: string }; ticketTypes: { id: string; isActive: boolean }[] };
+
 export const Events: React.FC = () => {
-  if (upcoming.length === 0) return null;
+  const [events, setEvents] = useState<SiteEvent[]>(upcoming);
+
+  useEffect(() => {
+    const apiBase = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000/api/v1').replace(/\/$/, '');
+    fetch(apiBase + '/events')
+      .then(response => response.ok ? response.json() as Promise<ApiEvent[]> : Promise.reject(new Error('Event API unavailable')))
+      .then(data => {
+        const live = data.map(event => ({
+          title: event.title,
+          date: event.startsAt.slice(0, 10),
+          startsAt: event.startsAt,
+          time: new Date(event.startsAt).toLocaleTimeString('en-KE', { hour: 'numeric', minute: '2-digit' }),
+          venue: event.venue.name,
+          area: event.venue.city,
+          description: event.description,
+          ticketUrl: event.ticketTypes.some(ticket => ticket.isActive) ? '/account' : '',
+        }));
+        setEvents(live.length ? live : upcoming);
+      })
+      .catch(() => setEvents(upcoming));
+  }, []);
+
+  if (events.length === 0) return null;
   return (
     <section id="about" className="scroll-mt-16">
       <div className="mx-auto max-w-6xl px-6 py-24">
@@ -53,7 +77,7 @@ export const Events: React.FC = () => {
           })}
         </ul>
         <ul className="mt-14 space-y-6">
-          {upcoming.map((e) => {
+          {events.map((e) => {
             const d = e.date ? parse(e.date) : null;
             const day = d ? d.toLocaleDateString('en-GB', { day: 'numeric', timeZone: 'UTC' }) : null;
             const month = d ? d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }) : null;
@@ -82,7 +106,7 @@ export const Events: React.FC = () => {
                           <a href="#contact" data-magnetic className="rounded-full border-2 border-ink/30 px-6 py-3 text-center font-semibold text-ink hover:bg-ink/10">Get updates</a>
                         )}
                         {e.startsAt && (
-                          <button type="button" onClick={() => downloadIcs(e)} className="flex items-center justify-center gap-2 text-sm text-muted transition-colors hover:text-accent-text-text">
+                          <button type="button" onClick={() => downloadIcs(e)} className="flex items-center justify-center gap-2 text-sm text-muted transition-colors hover:text-accent-text">
                             <CalendarPlus className="h-4 w-4" aria-hidden="true" />Add to calendar
                           </button>
                         )}
