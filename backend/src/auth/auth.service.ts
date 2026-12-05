@@ -38,8 +38,14 @@ export class AuthService {
 
   private async issueAccountToken(userId: string, purpose: AccountTokenPurpose, lifetimeMs: number): Promise<string> {
     const token = randomBytes(32).toString('base64url');
-    await this.prisma.accountToken.create({
-      data: { userId, purpose, tokenHash: this.hashToken(token), expiresAt: new Date(Date.now() + lifetimeMs) },
+    await this.prisma.$transaction(async tx => {
+      await tx.accountToken.updateMany({
+        where: { userId, purpose, consumedAt: null },
+        data: { consumedAt: new Date() },
+      });
+      await tx.accountToken.create({
+        data: { userId, purpose, tokenHash: this.hashToken(token), expiresAt: new Date(Date.now() + lifetimeMs) },
+      });
     });
     return token;
   }
