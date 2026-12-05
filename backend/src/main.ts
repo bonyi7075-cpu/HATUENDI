@@ -28,7 +28,11 @@ async function bootstrap(): Promise<void> {
   );
   app.enableShutdownHooks();
 
-  const port = config.get<number>('PORT', 4000);
+  const port = Number(config.get<string>('PORT') ?? '4000');
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('PORT must be an integer between 1 and 65535');
+  }
+
   await app.listen(port, '0.0.0.0');
 }
 
