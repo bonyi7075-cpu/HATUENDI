@@ -44,6 +44,13 @@ export class TicketsService {
       if (updated.count !== 1) throw new ConflictException('Ticket has already been checked in');
 
       await tx.checkIn.create({ data: { ticketId: ticket.id, eventId: ticket.eventId, staffId } });
+      await tx.auditLog.create({ data: {
+        actorId: staffId,
+        action: 'TICKET_CHECKED_IN',
+        entityType: 'Ticket',
+        entityId: ticket.id,
+        metadata: { eventId: ticket.eventId, eventTitle: ticket.event.title },
+      } });
       return {
         valid: true,
         ticketId: ticket.id,

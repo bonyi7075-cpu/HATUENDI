@@ -149,6 +149,13 @@ export class PaymentsService {
         rate: new Prisma.Decimal(payment.order.commissionMinor).div(payment.order.subtotalMinor || 1),
         grossMinor: payment.order.subtotalMinor, commissionMinor: payment.order.commissionMinor,
       } });
+      await tx.auditLog.create({ data: {
+        actorId: payment.order.customerId,
+        action: 'PAYMENT_VERIFIED',
+        entityType: 'Payment',
+        entityId: payment.id,
+        metadata: { provider: payment.provider, orderNumber: payment.order.orderNumber, amountMinor: payment.amountMinor, currency: payment.currency },
+      } });
       return payment.orderId;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
