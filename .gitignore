@@ -6,3 +6,11 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Terraform local state and provider cache
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log

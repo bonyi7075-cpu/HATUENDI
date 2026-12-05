@@ -1,0 +1,15 @@
+aws_region = "af-south-1"
+name = "hatuendi"
+public_web_origin = "https://tickets.example.com"
+certificate_arn = "arn:aws:acm:af-south-1:123456789012:certificate/replace-me"
+web_image_tag = "release-1"
+api_image_tag = "release-1"
+desired_count = 2
+db_instance_class = "db.t4g.small"
+db_multi_az = true
+
+# Provide sensitive values through TF_VAR_* environment variables or an ignored tfvars file.
+# Never commit database passwords, provider secrets or QR signing keys.
+
+ses_from_email = "tickets@example.com"
+ses_identity_arn = "arn:aws:ses:af-south-1:123456789012:identity/example.com"

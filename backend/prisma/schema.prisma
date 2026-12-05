@@ -37,6 +37,7 @@ enum OrderStatus {
   CANCELLED
   REFUNDED
   PARTIALLY_REFUNDED
+  PAYMENT_REVIEW
 }
 
 enum PaymentStatus {
@@ -62,6 +63,19 @@ enum TicketStatus {
   REFUNDED
 }
 
+enum AccountTokenPurpose {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum RefundStatus {
+  REQUESTED
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  REJECTED
+}
+
 model User {
   id           String    @id @default(cuid())
   email        String    @unique
@@ -77,6 +91,8 @@ model User {
   sessions     Session[]
   createdEvents Event[]  @relation("EventCreator")
   checkIns     CheckIn[] @relation("CheckInStaff")
+  accountTokens AccountToken[]
+  emailVerifiedAt DateTime?
 
   @@index([role, isActive])
 }
@@ -90,6 +106,19 @@ model Session {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, expiresAt])
+}
+
+model AccountToken {
+  id        String              @id @default(cuid())
+  tokenHash String              @unique
+  userId    String
+  purpose   AccountTokenPurpose
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime            @default(now())
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, expiresAt])
 }
 
 model Venue {
@@ -190,6 +219,7 @@ model Order {
   payments      Payment[]
   tickets       Ticket[]
   commissions   CommissionLedgerEntry[]
+  refunds       Refund[]
 
   @@index([customerId, createdAt])
   @@index([status, expiresAt])
@@ -224,6 +254,7 @@ model Payment {
   updatedAt         DateTime        @updatedAt
   order             Order           @relation(fields: [orderId], references: [id])
   attempts          PaymentAttempt[]
+  refunds           Refund[]
 
   @@unique([provider, providerReference])
   @@index([orderId, status])
@@ -294,4 +325,24 @@ model AuditLog {
 
   @@index([actorId, createdAt])
   @@index([entityType, entityId])
+}
+
+model Refund {
+  id               String       @id @default(cuid())
+  orderId          String
+  paymentId        String
+  requestedBy      String
+  processedBy      String?
+  reason           String
+  amountMinor      Int
+  currency         Currency
+  status           RefundStatus @default(REQUESTED)
+  providerReference String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  order            Order        @relation(fields: [orderId], references: [id])
+  payment          Payment      @relation(fields: [paymentId], references: [id])
+
+  @@index([orderId, status])
+  @@index([paymentId, status])
 }
