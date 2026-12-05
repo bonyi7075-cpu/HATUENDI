@@ -1,11 +1,13 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { OrderStatus, PaymentStatus, Prisma, RefundStatus, Role, TicketStatus } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 
 @Injectable()
 export class AdminService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(AdminService.name);
+  constructor(private readonly prisma: PrismaService, private readonly config: ConfigService) {}
 
   async summary() {
     const [events, upcomingEvents, orders, paidOrders, tickets, checkIns, revenue] = await Promise.all([
@@ -158,7 +160,7 @@ export class AdminService {
   }
 
   async requestRefund(actorId: string, orderId: string, reason: string) {
-    return this.prisma.$transaction(async tx => {
+    const created = await this.prisma.$transaction(async tx => {
       const order = await tx.order.findUnique({
         where: { id: orderId },
         include: { payments: true, refunds: true, tickets: true },
@@ -194,8 +196,48 @@ export class AdminService {
           metadata: { orderNumber: order.orderNumber, amountMinor: refund.amountMinor, currency: refund.currency, provider: payment.provider },
         },
       });
-      return refund;
+      return { refund, payment };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+    if (created.payment.provider === 'FLUTTERWAVE') {
+      return this.submitFlutterwaveRefund(created.refund.id, created.payment.id, created.refund.amountMinor);
+    }
+    return created.refund;
+  }
+
+  private async submitFlutterwaveRefund(refundId: string, paymentId: string, amountMinor: number) {
+    const secret = this.config.get<string>('FLW_SECRET_KEY');
+    const attempt = await this.prisma.paymentAttempt.findFirst({
+      where: { paymentId, status: PaymentStatus.SUCCEEDED, providerRef: { not: null } },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!secret || !attempt?.providerRef) return this.prisma.refund.findUnique({ where: { id: refundId } });
+
+    try {
+      const response = await fetch('https://api.flutterwave.com/v3/transactions/' + encodeURIComponent(attempt.providerRef) + '/refund', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount: (amountMinor / 100).toFixed(2) }),
+      });
+      const data = await response.json() as Record<string, any>;
+      if (!response.ok || data.status !== 'success') {
+        await this.prisma.refund.update({
+          where: { id: refundId },
+          data: { status: RefundStatus.FAILED },
+        });
+        this.logger.warn('Flutterwave refund request failed for refund ' + refundId);
+        return this.prisma.refund.findUnique({ where: { id: refundId } });
+      }
+      const providerReference = String(data.data?.id || data.data?.flw_ref || attempt.providerRef);
+      const refund = await this.prisma.refund.update({
+        where: { id: refundId },
+        data: { status: RefundStatus.PROCESSING, providerReference },
+      });
+      return refund;
+    } catch (error) {
+      this.logger.error('Flutterwave refund request could not be submitted for ' + refundId);
+      return this.prisma.refund.findUnique({ where: { id: refundId } });
+    }
   }
 
   async completeRefund(actorId: string, refundId: string, providerReference: string) {
@@ -262,7 +304,7 @@ export class AdminService {
         throw new BadRequestException('Only pending refunds can be rejected');
       }
       const updated = await tx.refund.updateMany({
-        where: { id: refundId, status: { in: [RefundStatus.REQUESTED, RefundStatus.PROCESSING] } },
+        where: { id: refundId, status: RefundStatus.REQUESTED },
         data: { status: RefundStatus.REJECTED, processedBy: actorId, reason: refund.reason + ' | Rejected: ' + reason.trim() },
       });
       if (updated.count !== 1) throw new ConflictException('Refund state changed; refresh and retry');
