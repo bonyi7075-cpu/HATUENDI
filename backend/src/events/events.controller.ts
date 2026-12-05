@@ -27,7 +27,7 @@ export class EventsController {
     return this.events.listPublished();
   }
 
-  @Get('admin')
+  @Get('admin/venues')\n  @UseGuards(AuthGuard, RolesGuard)\n  @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.EVENT_OPERATIONS)\n  listVenues() {\n    return this.events.listVenues();\n  }\n\n  @Get('admin')
   @UseGuards(AuthGuard, RolesGuard)
   @Roles(Role.SUPER_ADMIN, Role.ADMIN, Role.EVENT_OPERATIONS)
   listAdmin() {

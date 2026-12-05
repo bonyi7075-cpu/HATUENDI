@@ -26,7 +26,7 @@ export class EventsService {
     });
   }
 
-  listAdmin() {
+  listVenues() {\n    return this.prisma.venue.findMany({ orderBy: { name: 'asc' } });\n  }\n\n  listAdmin() {
     return this.prisma.event.findMany({
       include: {
         venue: true,
