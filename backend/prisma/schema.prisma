@@ -134,6 +134,7 @@ model Event {
   creator     User        @relation("EventCreator", fields: [creatorId], references: [id])
   artists     EventArtist[]
   ticketTypes TicketType[]
+  tickets     Ticket[]
 
   @@index([status, startsAt])
   @@index([venueId])
@@ -249,6 +250,7 @@ model Ticket {
   issuedAt   DateTime     @default(now())
   usedAt     DateTime?
   order      Order        @relation(fields: [orderId], references: [id])
+  event      Event        @relation(fields: [eventId], references: [id])
   checkIns   CheckIn[]
 
   @@index([eventId, status])
