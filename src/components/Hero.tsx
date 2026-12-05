@@ -1,6 +1,6 @@
 import React from 'react';
 import { CalendarDays, MapPin } from 'lucide-react';
-import { EVENTS, SITE, TICKETS_URL } from '../site/siteConfig';
+import { EVENTS, SITE, TICKETS_HREF } from '../site/siteConfig';
 import { Countdown } from './Countdown';
 import { Crowd } from './Crowd';
 
@@ -39,7 +39,7 @@ export const Hero: React.FC = () => {
           Live music, great people and nights done properly. Grab your friends and be part of the next one.
         </p>
         <div className="mt-9 flex flex-wrap gap-4">
-          <a href={TICKETS_URL || '#tickets'} data-magnetic className="rounded-full bg-ink px-7 py-4 font-semibold text-bg shadow-lg transition-colors hover:bg-ink/90">Get tickets</a>
+          <a href={TICKETS_HREF} data-magnetic className="rounded-full bg-ink px-7 py-4 font-semibold text-bg shadow-lg transition-colors hover:bg-ink/90">Get tickets</a>
           <a href="#lineup" data-magnetic className={`rounded-full border-2 px-7 py-4 font-semibold transition-colors ${light ? 'border-ink/50 hover:bg-bg/50' : 'border-bg/60 hover:bg-bg/10'}`}>See the line-up</a>
         </div>
         <p className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-semibold">

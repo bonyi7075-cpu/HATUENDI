@@ -93,6 +93,13 @@ export const EVENTS: SiteEvent[] = [
 // Paste your ticket link (Tix, Mookh, Eventbrite, etc.) to switch every "Get tickets" button to it.
 export const TICKETS_URL = '';
 
+// Set VITE_API_BASE_URL (for example https://tickets.example.com/api/v1) ONLY when the ticketing platform is live.
+// While it is empty the site never contacts a server and "Get tickets" uses TICKETS_URL or the Tickets section.
+export const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '').replace(/\/$/, '');
+export const TICKETS_HREF = API_BASE ? '/account' : TICKETS_URL || '#tickets';
+export const TICKETS_LIVE = Boolean(API_BASE || TICKETS_URL);
+export const isExternal = (url: string) => /^https?:\/\//.test(url);
+
 // Optional ticket types. Leave empty until prices are confirmed. Example:
 // { name: 'Early bird', price: 'KES 1,000', note: 'Limited' }
 export const TICKET_TIERS: { name: string; price: string; note: string }[] = [];
