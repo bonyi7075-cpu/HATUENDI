@@ -128,8 +128,17 @@ export class PaymentsService {
   }
 
   private async failPayment(id: string, message: string) {
-    await this.prisma.payment.updateMany({ where: { id, status: { in: [PaymentStatus.INITIATED, PaymentStatus.PENDING] } },
-      data: { status: PaymentStatus.FAILED, attempts: { create: { status: PaymentStatus.FAILED, message: message.slice(0, 500) } } } });
+    await this.prisma.$transaction(async tx => {
+      const changed = await tx.payment.updateMany({
+        where: { id, status: { in: [PaymentStatus.INITIATED, PaymentStatus.PENDING] } },
+        data: { status: PaymentStatus.FAILED },
+      });
+      if (changed.count === 1) {
+        await tx.paymentAttempt.create({
+          data: { paymentId: id, status: PaymentStatus.FAILED, message: message.slice(0, 500) },
+        });
+      }
+    });
   }
 
   private async startDaraja(orderNumber: string, amountMinor: number, phone: string) {
