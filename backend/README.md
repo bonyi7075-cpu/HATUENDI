@@ -1,12 +1,12 @@
 # HATUENDI API
 
-Standalone NestJS API for the HATUENDI platform. The existing React/Vite application remains at the repository root.
+Standalone NestJS API. The existing React/Vite application remains at the repository root.
 
 ## Requirements
 
-- Node.js 20.11 or newer
+- Node.js 20.11+
 - npm
-- PostgreSQL will be required when the persistence milestone is implemented.
+- PostgreSQL 15+
 
 ## Local development
 
@@ -16,34 +16,23 @@ From the repository root:
 cd backend
 cp .env.example .env
 npm install
+npm run prisma:generate
+npm run prisma:migrate:dev
 npm run start:dev
 ```
 
-The API listens on port 4000 by default. Health check:
-
-```text
-GET http://localhost:4000/api/v1/health
-```
-
-Expected response shape:
-
-```json
-{
-  "status": "ok",
-  "timestamp": "2026-01-01T00:00:00.000Z",
-  "uptimeSeconds": 1
-}
-```
-
-The timestamp and uptime are generated at runtime.
+The API listens on port 4000. Health check: `GET http://localhost:4000/api/v1/health`.
 
 ## Scripts
 
 - `npm run start:dev` — watch mode
-- `npm run build` — compile to `dist/`
-- `npm run start:prod` — run compiled service
+- `npm run build` — compile service
 - `npm run typecheck` — TypeScript validation
+- `npm run prisma:generate` — generate Prisma client
+- `npm run prisma:migrate:dev` — apply local development migrations
+- `npm run prisma:migrate:deploy` — apply committed migrations in deployment
+- `npm run prisma:studio` — inspect local database
 
-## Scope note
+## Current scope
 
-This is the service foundation only. Database integration, authentication, admin permissions, event management, payment processing and QR verification are not implemented in this milestone. Do not expose it as a production ticketing API until those controls are complete.
+The Prisma domain schema and database service are being introduced. Authentication, admin permission guards, event CRUD, payment processing, ticket issuance and check-in endpoints are not yet complete. Do not expose the API as a production ticketing service until those controls and tests are implemented.
