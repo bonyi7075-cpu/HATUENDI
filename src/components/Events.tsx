@@ -33,7 +33,7 @@ export const Events: React.FC = () => {
   const [events, setEvents] = useState<SiteEvent[]>(upcoming);
 
   useEffect(() => {
-    const apiBase = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000/api/v1').replace(/\\/$/, '');
+    const apiBase = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000/api/v1').replace(/\/$/, '');
     fetch(apiBase + '/events')
       .then(response => response.ok ? response.json() as Promise<ApiEvent[]> : Promise.reject(new Error('Event API unavailable')))
       .then(data => {
