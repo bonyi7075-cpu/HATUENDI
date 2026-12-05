@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, Logger, NotFoundExc
 import { ConfigService } from '@nestjs/config';
 import { Currency, OrderStatus, PaymentProvider, PaymentStatus, Prisma } from '@prisma/client';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { NotificationsService } from '../notifications/notifications.service';
 import { createTicketToken, hashTicketToken } from '../security/qr-token';
 import { PrismaService } from '../database/prisma.service';
 import { InitiatePaymentDto } from './dto/initiate-payment.dto';
@@ -11,7 +12,7 @@ type JsonRecord = Record<string, any>;
 @Injectable()
 export class PaymentsService {
   private readonly logger = new Logger(PaymentsService.name);
-  constructor(private readonly prisma: PrismaService, private readonly config: ConfigService) {}
+  constructor(private readonly prisma: PrismaService, private readonly config: ConfigService, private readonly notifications: NotificationsService) {}
 
   async initiate(customerId: string, orderId: string, dto: InitiatePaymentDto) {
     const order = await this.prisma.order.findFirst({ where: { id: orderId, customerId }, include: { customer: true } });
@@ -106,9 +107,9 @@ export class PaymentsService {
   }
 
   private async markPaid(paymentId: string, receipt: string, providerPayload: JsonRecord) {
-    await this.prisma.$transaction(async tx => {
+    const settledOrderId = await this.prisma.$transaction(async tx => {
       const payment = await tx.payment.findUnique({ where: { id: paymentId }, include: { order: { include: { items: true } } } });
-      if (!payment || payment.status === PaymentStatus.SUCCEEDED) return;
+      if (!payment || payment.status === PaymentStatus.SUCCEEDED) return null;
       if (payment.order.status !== OrderStatus.PENDING || !payment.order.expiresAt || payment.order.expiresAt < new Date()) {
         throw new ConflictException('Order reservation has expired');
       }
@@ -116,7 +117,7 @@ export class PaymentsService {
         where: { id: payment.id, status: { in: [PaymentStatus.INITIATED, PaymentStatus.PENDING] } },
         data: { status: PaymentStatus.SUCCEEDED, providerPayload: providerPayload as Prisma.InputJsonValue, verifiedAt: new Date() },
       });
-      if (p.count !== 1) return;
+      if (p.count !== 1) return null;
       const o = await tx.order.updateMany({ where: { id: payment.orderId, status: OrderStatus.PENDING }, data: { status: OrderStatus.PAID } });
       if (o.count !== 1) throw new ConflictException('Order was already processed');
       const qrSecret = this.config.get<string>('QR_SIGNING_SECRET');
@@ -148,7 +149,10 @@ export class PaymentsService {
         rate: new Prisma.Decimal(payment.order.commissionMinor).div(payment.order.subtotalMinor || 1),
         grossMinor: payment.order.subtotalMinor, commissionMinor: payment.order.commissionMinor,
       } });
+      return payment.orderId;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+    if (settledOrderId) await this.notifications.sendTicketConfirmation(settledOrderId);
   }
 
   private async failPayment(id: string, message: string) {

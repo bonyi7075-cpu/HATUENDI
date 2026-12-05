@@ -27,6 +27,7 @@ locals {
     FLW_SECRET_KEY            = var.flw_secret_key
     FLW_SECRET_HASH           = var.flw_secret_hash
     FLW_REDIRECT_URL          = var.flw_redirect_url
+    SES_FROM_EMAIL            = var.ses_from_email
   }
 }
 
@@ -354,6 +355,19 @@ resource "aws_iam_role" "task" {
   tags = local.tags
 }
 
+resource "aws_iam_role_policy" "ses_send" {
+  name = "${var.name}-ses-send"
+  role = aws_iam_role.task.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["ses:SendEmail"]
+      Resource = var.ses_identity_arn
+    }]
+  })
+}
+
 resource "aws_iam_role_policy" "media" {
   name = "${var.name}-media-access"
   role = aws_iam_role.task.id
@@ -481,10 +495,10 @@ resource "aws_ecs_task_definition" "api" {
       hostPort      = 4000
       protocol      = "tcp"
     }]
-    environment = [{
-      name  = "PORT"
-      value = "4000"
-    }]
+    environment = [
+      { name = "PORT", value = "4000" },
+      { name = "AWS_REGION", value = var.aws_region }
+    ]
     secrets = [
       for key in keys(local.app_secret) : {
         name      = key

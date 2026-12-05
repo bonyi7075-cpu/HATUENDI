@@ -122,3 +122,13 @@ variable "session_ttl_hours" {
   type    = number
   default = 12
 }
+
+variable "ses_from_email" {
+  type        = string
+  description = "Verified SES sender email address."
+}
+
+variable "ses_identity_arn" {
+  type        = string
+  description = "Verified SES identity ARN allowed to send transactional email."
+}
