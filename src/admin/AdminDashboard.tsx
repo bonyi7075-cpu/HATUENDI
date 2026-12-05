@@ -1,0 +1,166 @@
+import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { Activity, CalendarDays, CheckCircle2, CreditCard, DoorOpen, LogOut, Plus, RefreshCw, Ticket, Users, Wallet } from 'lucide-react';
+
+const API = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000/api/v1').replace(/\/$/, '');
+type User = { id: string; email: string; firstName: string; lastName: string; role: string };
+type Venue = { id: string; name: string; city: string; address: string };
+type EventItem = { id: string; title: string; slug: string; status: string; startsAt: string; venue: Venue; ticketTypes: { id: string; name: string; priceMinor: number; currency: string; quantityTotal: number; quantitySold: number }[]; _count?: { tickets: number } };
+type Summary = { events: number; upcomingEvents: number; orders: number; paidOrders: number; ticketsIssued: number; checkIns: number; revenue: { currency: string; grossMinor: number; commissionMinor: number }[] };
+type OrderItem = { id: string; orderNumber: string; status: string; currency: string; totalMinor: number; createdAt: string; customer: { email: string; firstName: string; lastName: string }; items: { quantity: number; ticketType: { name: string; event: { title: string } } }[]; _count: { tickets: number } };
+type Payment = { id: string; provider: string; status: string; amountMinor: number; currency: string; createdAt: string; order: { orderNumber: string; customer: { email: string } } };
+
+async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(API + path, {
+    ...init,
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...(init.headers || {}) },
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || 'Request failed (' + response.status + ')');
+  return data as T;
+}
+const money = (minor: number, currency: string) => new Intl.NumberFormat('en-KE', { style: 'currency', currency }).format(minor / 100);
+const date = (value: string) => new Date(value).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' });
+
+export default function AdminDashboard() {
+  const [user, setUser] = useState<User | null>(null);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [tab, setTab] = useState('Overview');
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [events, setEvents] = useState<EventItem[]>([]);
+  const [venues, setVenues] = useState<Venue[]>([]);
+  const [orders, setOrders] = useState<OrderItem[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [eventForm, setEventForm] = useState({ title: '', slug: '', description: '', startsAt: '', endsAt: '', venueId: '' });
+  const [venueForm, setVenueForm] = useState({ name: '', slug: '', address: '', city: 'Nairobi', country: 'Kenya' });
+  const [ticketForm, setTicketForm] = useState({ eventId: '', name: 'General admission', currency: 'KES', price: '', quantity: '100' });
+  const [scanToken, setScanToken] = useState('');
+  const [scanResult, setScanResult] = useState('');
+
+  const load = useCallback(async (currentUser: User) => {
+    setBusy(true); setError('');
+    try {
+      const role = currentUser.role;
+      const canFinance = ['SUPER_ADMIN', 'ADMIN', 'FINANCE'].includes(role);
+      const [s, e, v, o, p] = await Promise.all([
+        api<Summary>('/admin/dashboard/summary'),
+        api<EventItem[]>('/events/admin'),
+        api<Venue[]>('/events/admin/venues'),
+        api<{ items: OrderItem[] }>('/admin/orders'),
+        canFinance ? api<{ items: Payment[] }>('/admin/payments') : Promise.resolve({ items: [] as Payment[] }),
+      ]);
+      setSummary(s); setEvents(e); setVenues(v); setOrders(o.items); setPayments(p.items);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to load dashboard'); }
+    finally { setBusy(false); }
+  }, []);
+
+  useEffect(() => {
+    api<{ user: User }>('/auth/me').then(result => setUser(result.user)).catch(() => setUser(null));
+  }, []);
+  useEffect(() => { if (user) void load(user); }, [user, load]);
+
+  async function login(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError('');
+    try {
+      const result = await api<{ user: User }>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+      setUser(result.user);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Login failed'); }
+    finally { setBusy(false); }
+  }
+  async function logout() {
+    await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
+    setUser(null); setSummary(null);
+  }
+  async function action(path: string, body?: unknown, method = 'POST') {
+    setBusy(true); setError(''); setMessage('');
+    try {
+      await api(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+      setMessage('Saved successfully.'); if (user) await load(user);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Action failed'); }
+    finally { setBusy(false); }
+  }
+  async function createEvent(e: FormEvent) {
+    e.preventDefault();
+    await action('/events/admin', { ...eventForm, startsAt: new Date(eventForm.startsAt).toISOString(), endsAt: new Date(eventForm.endsAt).toISOString() });
+    setEventForm({ title: '', slug: '', description: '', startsAt: '', endsAt: '', venueId: '' });
+  }
+  async function createVenue(e: FormEvent) {
+    e.preventDefault(); await action('/events/admin/venues', venueForm);
+    setVenueForm({ name: '', slug: '', address: '', city: 'Nairobi', country: 'Kenya' });
+  }
+  async function createTicket(e: FormEvent) {
+    e.preventDefault();
+    await action('/events/admin/' + ticketForm.eventId + '/ticket-types', {
+      name: ticketForm.name, currency: ticketForm.currency, priceMinor: Math.round(Number(ticketForm.price) * 100), quantityTotal: Number(ticketForm.quantity),
+    });
+  }
+  async function checkIn(e: FormEvent) {
+    e.preventDefault(); setScanResult('');
+    try {
+      const result = await api<{ valid: boolean; event: string; checkedInAt: string }>('/tickets/check-in', { method: 'POST', body: JSON.stringify({ token: scanToken.trim() }) });
+      setScanResult('VALID — ' + result.event + ' — checked in ' + date(result.checkedInAt)); setScanToken('');
+    } catch (e) { setScanResult(e instanceof Error ? e.message : 'Check-in failed'); }
+  }
+
+  if (!user) return <main className="min-h-screen bg-[#17152c] text-white grid place-items-center p-6">
+    <form onSubmit={login} className="w-full max-w-md rounded-3xl border border-white/10 bg-white/5 p-8 shadow-2xl">
+      <a href="/" className="text-sm font-bold tracking-[.35em] text-[#ff7657]">HATUENDI</a>
+      <h1 className="mt-8 text-3xl font-bold">Admin sign in</h1>
+      <p className="mt-2 text-sm text-white/60">Use your authorised HATUENDI administrator account.</p>
+      <label className="mt-7 block text-sm">Email<input className="mt-2 w-full rounded-xl border border-white/15 bg-black/20 p-3 outline-none focus:border-[#ff7657]" type="email" value={email} onChange={e => setEmail(e.target.value)} required /></label>
+      <label className="mt-4 block text-sm">Password<input className="mt-2 w-full rounded-xl border border-white/15 bg-black/20 p-3 outline-none focus:border-[#ff7657]" type="password" value={password} onChange={e => setPassword(e.target.value)} required /></label>
+      {error && <p className="mt-4 text-sm text-red-300">{error}</p>}
+      <button disabled={busy} className="mt-6 w-full rounded-xl bg-[#ff7657] p-3 font-semibold text-[#17152c] disabled:opacity-50">{busy ? 'Signing in…' : 'Sign in'}</button>
+      <a href="/" className="mt-5 block text-center text-sm text-white/50 hover:text-white">Back to HATUENDI</a>
+    </form>
+  </main>;
+
+  const allowed = ['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'EVENT_OPERATIONS', 'DOOR_STAFF'];
+  if (!allowed.includes(user.role)) return <main className="min-h-screen bg-[#17152c] p-8 text-white"><h1 className="text-2xl">Access denied</h1><p className="mt-2 text-white/60">Your account does not have HATUENDI dashboard permissions.</p><button onClick={logout} className="mt-6 rounded-lg bg-white/10 px-4 py-2">Sign out</button></main>;
+
+  const nav = [
+    { name: 'Overview', icon: Activity, roles: allowed },
+    { name: 'Events', icon: CalendarDays, roles: ['SUPER_ADMIN', 'ADMIN', 'EVENT_OPERATIONS'] },
+    { name: 'Orders', icon: Ticket, roles: ['SUPER_ADMIN', 'ADMIN', 'FINANCE', 'EVENT_OPERATIONS'] },
+    { name: 'Payments', icon: CreditCard, roles: ['SUPER_ADMIN', 'ADMIN', 'FINANCE'] },
+    { name: 'Venues', icon: DoorOpen, roles: ['SUPER_ADMIN', 'ADMIN', 'EVENT_OPERATIONS'] },
+    { name: 'Check-in', icon: CheckCircle2, roles: ['SUPER_ADMIN', 'ADMIN', 'EVENT_OPERATIONS', 'DOOR_STAFF'] },
+  ].filter(item => item.roles.includes(user.role));
+
+  return <div className="min-h-screen bg-[#f7f5f0] text-[#211d3a] md:flex">
+    <aside className="bg-[#17152c] p-5 text-white md:sticky md:top-0 md:h-screen md:w-64 md:shrink-0">
+      <a href="/" className="text-sm font-bold tracking-[.35em] text-[#ff7657]">HATUENDI</a>
+      <p className="mt-2 text-xs text-white/45">PLATFORM CONTROL</p>
+      <nav className="mt-8 flex gap-2 overflow-x-auto md:flex-col">{nav.map(item => <button key={item.name} onClick={() => setTab(item.name)} className={'flex shrink-0 items-center gap-3 rounded-xl px-4 py-3 text-left text-sm ' + (tab === item.name ? 'bg-[#ff7657] font-semibold text-[#17152c]' : 'text-white/65 hover:bg-white/10')}><item.icon size={17}/>{item.name}</button>)}</nav>
+      <div className="mt-8 border-t border-white/10 pt-5 md:absolute md:bottom-5 md:left-5 md:right-5">
+        <p className="text-sm font-semibold">{user.firstName} {user.lastName}</p><p className="mt-1 text-xs text-white/45">{user.role.replace('_', ' ')}</p>
+        <button onClick={logout} className="mt-4 flex items-center gap-2 text-sm text-white/60 hover:text-white"><LogOut size={15}/> Sign out</button>
+      </div>
+    </aside>
+    <main className="min-w-0 flex-1 p-5 md:p-9">
+      <header className="flex flex-wrap items-center justify-between gap-4"><div><p className="text-xs font-bold tracking-[.2em] text-[#e65d43]">HATUENDI / CONTROL ROOM</p><h1 className="mt-2 text-3xl font-bold">{tab}</h1><p className="mt-1 text-sm text-[#68647a]">Manage events, payments and live entry operations.</p></div><button onClick={() => void load(user)} disabled={busy} className="flex items-center gap-2 rounded-xl border border-[#211d3a]/15 bg-white px-4 py-2 text-sm"><RefreshCw size={15} className={busy ? 'animate-spin' : ''}/> Refresh</button></header>
+      {error && <div className="mt-5 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</div>}
+      {message && <div className="mt-5 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">{message}</div>}
+      {tab === 'Overview' && <section className="mt-8">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {[['Events', summary?.events ?? '—', CalendarDays], ['Upcoming', summary?.upcomingEvents ?? '—', Activity], ['Orders', summary?.orders ?? '—', Ticket], ['Tickets issued', summary?.ticketsIssued ?? '—', Users], ['Paid orders', summary?.paidOrders ?? '—', Wallet], ['Door check-ins', summary?.checkIns ?? '—', CheckCircle2]].map(([label,value,Icon]) => <div key={String(label)} className="rounded-2xl border border-[#211d3a]/8 bg-white p-5"><div className="flex items-center justify-between text-sm text-[#68647a]"><span>{String(label)}</span><Icon size={18}/></div><p className="mt-4 text-3xl font-bold">{String(value)}</p></div>)}
+        </div>
+        <h2 className="mt-8 text-xl font-bold">Sales and commission</h2>
+        <div className="mt-3 grid gap-4 sm:grid-cols-2">{(summary?.revenue || []).map(row => <div key={row.currency} className="rounded-2xl bg-white p-5"><p className="text-sm text-[#68647a]">{row.currency} settled orders</p><p className="mt-2 text-2xl font-bold">{money(row.grossMinor,row.currency)}</p><p className="mt-2 text-sm text-[#68647a]">Platform commission: {money(row.commissionMinor,row.currency)}</p></div>)}</div>
+      </section>}
+      {tab === 'Events' && <section className="mt-8 grid gap-6 xl:grid-cols-[1.4fr_1fr]">
+        <div className="rounded-2xl bg-white p-5"><h2 className="font-bold">All events</h2><div className="mt-4 space-y-3">{events.map(event => <div key={event.id} className="rounded-xl border border-[#211d3a]/10 p-4"><div className="flex flex-wrap justify-between gap-3"><div><p className="font-semibold">{event.title}</p><p className="mt-1 text-xs text-[#68647a]">{event.venue?.name} · {date(event.startsAt)}</p><p className="mt-1 text-xs uppercase tracking-wider text-[#e65d43]">{event.status}</p></div><div className="flex flex-wrap gap-2">{event.status === 'DRAFT' && <button onClick={() => void action('/events/admin/' + event.id + '/publish')} className="rounded-lg bg-[#211d3a] px-3 py-2 text-xs text-white">Publish</button>}{!['CANCELLED','COMPLETED'].includes(event.status) && <button onClick={() => void action('/events/admin/' + event.id + '/cancel')} className="rounded-lg border px-3 py-2 text-xs">Cancel</button>}</div></div><p className="mt-3 text-xs text-[#68647a]">{event.ticketTypes?.length || 0} ticket types · {event._count?.tickets || 0} tickets issued</p></div>)}</div></div>
+        <div className="space-y-6"><form onSubmit={createEvent} className="rounded-2xl bg-white p-5"><h2 className="font-bold">Create event draft</h2><div className="mt-4 grid gap-3">{[['title','Event title'],['slug','URL slug'],['description','Description']].map(([key,label]) => <label key={key} className="text-xs text-[#68647a]">{label}<input required className="mt-1 w-full rounded-lg border p-2 text-sm text-[#211d3a]" value={eventForm[key as keyof typeof eventForm]} onChange={e => setEventForm({...eventForm,[key]:e.target.value})}/></label>)}<label className="text-xs text-[#68647a]">Venue<select required className="mt-1 w-full rounded-lg border p-2 text-sm text-[#211d3a]" value={eventForm.venueId} onChange={e => setEventForm({...eventForm,venueId:e.target.value})}><option value="">Choose venue</option>{venues.map(v=><option key={v.id} value={v.id}>{v.name} · {v.city}</option>)}</select></label><label className="text-xs text-[#68647a]">Starts<input required type="datetime-local" className="mt-1 w-full rounded-lg border p-2 text-sm text-[#211d3a]" value={eventForm.startsAt} onChange={e => setEventForm({...eventForm,startsAt:e.target.value})}/></label><label className="text-xs text-[#68647a]">Ends<input required type="datetime-local" className="mt-1 w-full rounded-lg border p-2 text-sm text-[#211d3a]" value={eventForm.endsAt} onChange={e => setEventForm({...eventForm,endsAt:e.target.value})}/></label></div><button disabled={busy || !['SUPER_ADMIN','ADMIN'].includes(user.role)} className="mt-4 flex items-center gap-2 rounded-lg bg-[#ff7657] px-4 py-2 text-sm font-semibold disabled:opacity-40"><Plus size={15}/> Save draft</button></form>
+        <form onSubmit={createTicket} className="rounded-2xl bg-white p-5"><h2 className="font-bold">Add ticket type</h2><div className="mt-3 grid gap-3"><select required className="rounded-lg border p-2 text-sm" value={ticketForm.eventId} onChange={e=>setTicketForm({...ticketForm,eventId:e.target.value})}><option value="">Select draft event</option>{events.filter(e=>e.status==='DRAFT').map(e=><option key={e.id} value={e.id}>{e.title}</option>)}</select><input className="rounded-lg border p-2 text-sm" value={ticketForm.name} onChange={e=>setTicketForm({...ticketForm,name:e.target.value})} placeholder="Ticket name"/><div className="grid grid-cols-3 gap-2"><select className="rounded-lg border p-2 text-sm" value={ticketForm.currency} onChange={e=>setTicketForm({...ticketForm,currency:e.target.value})}><option>KES</option><option>USD</option></select><input required type="number" min="1" step=".01" className="min-w-0 rounded-lg border p-2 text-sm" placeholder="Price" value={ticketForm.price} onChange={e=>setTicketForm({...ticketForm,price:e.target.value})}/><input required type="number" min="1" className="min-w-0 rounded-lg border p-2 text-sm" placeholder="Qty" value={ticketForm.quantity} onChange={e=>setTicketForm({...ticketForm,quantity:e.target.value})}/></div></div><button disabled={busy || !['SUPER_ADMIN','ADMIN'].includes(user.role)} className="mt-4 rounded-lg bg-[#211d3a] px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">Add ticket type</button></form></div>
+      </section>}
+      {tab === 'Venues' && <section className="mt-8 grid gap-6 lg:grid-cols-2"><div className="rounded-2xl bg-white p-5"><h2 className="font-bold">Venue directory</h2><div className="mt-4 space-y-3">{venues.map(v=><div key={v.id} className="rounded-xl border p-4"><p className="font-semibold">{v.name}</p><p className="mt-1 text-sm text-[#68647a]">{v.address}, {v.city}</p></div>)}</div></div><form onSubmit={createVenue} className="rounded-2xl bg-white p-5"><h2 className="font-bold">Add venue</h2><div className="mt-4 grid gap-3">{[['name','Venue name'],['slug','URL slug'],['address','Street address'],['city','City'],['country','Country']].map(([key,label])=><label key={key} className="text-xs text-[#68647a]">{label}<input required className="mt-1 w-full rounded-lg border p-2 text-sm text-[#211d3a]" value={venueForm[key as keyof typeof venueForm]} onChange={e=>setVenueForm({...venueForm,[key]:e.target.value})}/></label>)}</div><button disabled={busy || !['SUPER_ADMIN','ADMIN'].includes(user.role)} className="mt-4 rounded-lg bg-[#ff7657] px-4 py-2 text-sm font-semibold disabled:opacity-40">Save venue</button></form></section>}
+      {tab === 'Orders' && <section className="mt-8 overflow-x-auto rounded-2xl bg-white p-5"><h2 className="font-bold">Recent orders</h2><table className="mt-4 w-full min-w-[760px] text-left text-sm"><thead className="text-xs text-[#68647a]"><tr><th className="p-3">Order</th><th>Customer</th><th>Event / tickets</th><th>Total</th><th>Status</th><th>Created</th></tr></thead><tbody>{orders.map(o=><tr key={o.id} className="border-t"><td className="p-3 font-semibold">{o.orderNumber}</td><td>{o.customer.email}</td><td>{o.items.map(i=>i.ticketType.event.title+' × '+i.quantity).join(', ')}</td><td>{money(o.totalMinor,o.currency)}</td><td>{o.status}</td><td>{date(o.createdAt)}</td></tr>)}</tbody></table></section>}
+      {tab === 'Payments' && <section className="mt-8 overflow-x-auto rounded-2xl bg-white p-5"><h2 className="font-bold">Payment transactions</h2><table className="mt-4 w-full min-w-[680px] text-left text-sm"><thead className="text-xs text-[#68647a]"><tr><th className="p-3">Order</th><th>Customer</th><th>Provider</th><th>Amount</th><th>Status</th><th>Created</th></tr></thead><tbody>{payments.map(p=><tr key={p.id} className="border-t"><td className="p-3 font-semibold">{p.order.orderNumber}</td><td>{p.order.customer.email}</td><td>{p.provider}</td><td>{money(p.amountMinor,p.currency)}</td><td>{p.status}</td><td>{date(p.createdAt)}</td></tr>)}</tbody></table></section>}
+      {tab === 'Check-in' && <section className="mt-8 max-w-xl rounded-2xl bg-white p-6"><h2 className="text-xl font-bold">Validate ticket</h2><p className="mt-2 text-sm text-[#68647a]">Scan the QR code with your scanner app and submit its token. A live API connection is required.</p><form onSubmit={checkIn} className="mt-5"><textarea required rows={4} value={scanToken} onChange={e=>setScanToken(e.target.value)} className="w-full rounded-xl border p-3 text-sm" placeholder="Paste scanned QR token here"/><button disabled={busy} className="mt-3 rounded-xl bg-[#211d3a] px-5 py-3 text-sm font-semibold text-white">Verify and check in</button></form>{scanResult && <p className="mt-4 rounded-xl bg-[#f1eee7] p-4 text-sm font-semibold">{scanResult}</p>}</section>}
+    </main>
+  </div>;
+}
