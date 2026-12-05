@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { OrderStatus } from '@prisma/client';
+import { OrderStatus, Role } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { UpdateUserDto } from './dto/update-user.dto';
 
 @Injectable()
 export class AdminService {
@@ -14,11 +15,24 @@ export class AdminService {
       this.prisma.order.count({ where: { status: OrderStatus.PAID } }),
       this.prisma.ticket.count(),
       this.prisma.checkIn.count(),
-      this.prisma.order.groupBy({ by: ['currency'], where: { status: OrderStatus.PAID }, _sum: { totalMinor: true, commissionMinor: true } }),
+      this.prisma.order.groupBy({
+        by: ['currency'],
+        where: { status: OrderStatus.PAID },
+        _sum: { totalMinor: true, commissionMinor: true },
+      }),
     ]);
     return {
-      events, upcomingEvents, orders, paidOrders, ticketsIssued: tickets, checkIns,
-      revenue: revenue.map(row => ({ currency: row.currency, grossMinor: row._sum.totalMinor ?? 0, commissionMinor: row._sum.commissionMinor ?? 0 })),
+      events,
+      upcomingEvents,
+      orders,
+      paidOrders,
+      ticketsIssued: tickets,
+      checkIns,
+      revenue: revenue.map(row => ({
+        currency: row.currency,
+        grossMinor: row._sum.totalMinor ?? 0,
+        commissionMinor: row._sum.commissionMinor ?? 0,
+      })),
     };
   }
 
@@ -27,7 +41,9 @@ export class AdminService {
     const skip = (Math.max(page, 1) - 1) * take;
     const [items, total] = await Promise.all([
       this.prisma.order.findMany({
-        skip, take, orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+        orderBy: { createdAt: 'desc' },
         include: {
           customer: { select: { id: true, firstName: true, lastName: true, email: true } },
           items: { include: { ticketType: { select: { name: true, event: { select: { title: true } } } } } },
@@ -45,14 +61,83 @@ export class AdminService {
     const skip = (Math.max(page, 1) - 1) * take;
     const [items, total] = await Promise.all([
       this.prisma.payment.findMany({
-        skip, take, orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+        orderBy: { createdAt: 'desc' },
         select: {
-          id: true, provider: true, status: true, amountMinor: true, currency: true, createdAt: true,
+          id: true,
+          provider: true,
+          status: true,
+          amountMinor: true,
+          currency: true,
+          createdAt: true,
           order: { select: { orderNumber: true, customer: { select: { email: true } } } },
         },
       }),
       this.prisma.payment.count(),
     ]);
     return { items, total, page: Math.max(page, 1), pageSize: take };
+  }
+
+  usersList() {
+    return this.prisma.user.findMany({
+      where: { role: { not: Role.CUSTOMER } },
+      select: { id: true, email: true, firstName: true, lastName: true, role: true, isActive: true, createdAt: true },
+      orderBy: [{ role: 'asc' }, { createdAt: 'desc' }],
+    });
+  }
+
+  async updateUser(actorId: string, userId: string, dto: UpdateUserDto) {
+    const existing = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, role: true, isActive: true },
+    });
+    if (!existing) throw new NotFoundException('User not found');
+    if (dto.role === Role.SUPER_ADMIN && existing.role !== Role.SUPER_ADMIN) {
+      throw new BadRequestException('Super Admin role assignment must use the controlled bootstrap process');
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        ...(dto.role !== undefined ? { role: dto.role } : {}),
+        ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+      },
+      select: { id: true, email: true, firstName: true, lastName: true, role: true, isActive: true },
+    });
+    await this.prisma.auditLog.create({
+      data: {
+        actorId,
+        action: 'USER_ACCESS_UPDATED',
+        entityType: 'User',
+        entityId: userId,
+        metadata: {
+          previousRole: existing.role,
+          previousActive: existing.isActive,
+          newRole: updated.role,
+          newActive: updated.isActive,
+        },
+      },
+    });
+    return updated;
+  }
+
+  auditLogs(page = 1, pageSize = 50) {
+    const take = Math.min(Math.max(pageSize, 1), 100);
+    const skip = (Math.max(page, 1) - 1) * take;
+    return this.prisma.auditLog.findMany({
+      skip,
+      take,
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        actorId: true,
+        action: true,
+        entityType: true,
+        entityId: true,
+        metadata: true,
+        createdAt: true,
+      },
+    });
   }
 }
