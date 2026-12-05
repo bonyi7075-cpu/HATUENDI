@@ -88,38 +88,51 @@ export class AdminService {
   }
 
   async updateUser(actorId: string, userId: string, dto: UpdateUserDto) {
-    const existing = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, role: true, isActive: true },
-    });
-    if (!existing) throw new NotFoundException('User not found');
-    if (dto.role === Role.SUPER_ADMIN && existing.role !== Role.SUPER_ADMIN) {
-      throw new BadRequestException('Super Admin role assignment must use the controlled bootstrap process');
-    }
+    return this.prisma.$transaction(async tx => {
+      const existing = await tx.user.findUnique({
+        where: { id: userId },
+        select: { id: true, role: true, isActive: true },
+      });
+      if (!existing) throw new NotFoundException('User not found');
+      if (dto.role === Role.SUPER_ADMIN && existing.role !== Role.SUPER_ADMIN) {
+        throw new BadRequestException('Super Admin role assignment must use the controlled bootstrap process');
+      }
 
-    const updated = await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        ...(dto.role !== undefined ? { role: dto.role } : {}),
-        ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
-      },
-      select: { id: true, email: true, firstName: true, lastName: true, role: true, isActive: true },
-    });
-    await this.prisma.auditLog.create({
-      data: {
-        actorId,
-        action: 'USER_ACCESS_UPDATED',
-        entityType: 'User',
-        entityId: userId,
-        metadata: {
-          previousRole: existing.role,
-          previousActive: existing.isActive,
-          newRole: updated.role,
-          newActive: updated.isActive,
+      const removingLastSuperAdmin = existing.role === Role.SUPER_ADMIN &&
+        ((dto.role !== undefined && dto.role !== Role.SUPER_ADMIN) || dto.isActive === false);
+      if (removingLastSuperAdmin) {
+        const activeSuperAdmins = await tx.user.count({
+          where: { role: Role.SUPER_ADMIN, isActive: true },
+        });
+        if (activeSuperAdmins <= 1) {
+          throw new BadRequestException('The last active Super Admin cannot be demoted or deactivated');
+        }
+      }
+
+      const updated = await tx.user.update({
+        where: { id: userId },
+        data: {
+          ...(dto.role !== undefined ? { role: dto.role } : {}),
+          ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
         },
-      },
+        select: { id: true, email: true, firstName: true, lastName: true, role: true, isActive: true },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: 'USER_ACCESS_UPDATED',
+          entityType: 'User',
+          entityId: userId,
+          metadata: {
+            previousRole: existing.role,
+            previousActive: existing.isActive,
+            newRole: updated.role,
+            newActive: updated.isActive,
+          },
+        },
+      });
+      return updated;
     });
-    return updated;
   }
 
   auditLogs(page = 1, pageSize = 50) {
