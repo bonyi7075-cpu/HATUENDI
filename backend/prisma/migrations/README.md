@@ -1,8 +1,8 @@
 # Database migrations
 
-The initial PostgreSQL migration is committed in
-`migrations/20261205000000_initial/migration.sql` and corresponds to
-`schema.prisma`.
+The PostgreSQL migrations are committed under this directory and correspond to
+`schema.prisma`. The initial migration creates the platform schema; the subsequent
+refund migration adds finance-controlled full-refund tracking.
 
 ## Local setup
 

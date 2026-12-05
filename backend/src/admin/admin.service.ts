@@ -1,5 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { OrderStatus, Prisma, Role } from '@prisma/client';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { OrderStatus, PaymentStatus, Prisma, RefundStatus, Role, TicketStatus } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 
@@ -132,6 +132,144 @@ export class AdminService {
         },
       });
       return updated;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
+
+  async refundsList(page = 1, pageSize = 25) {
+    const take = Math.min(Math.max(pageSize, 1), 100);
+    const skip = (Math.max(page, 1) - 1) * take;
+    const [items, total] = await Promise.all([
+      this.prisma.refund.findMany({
+        skip,
+        take,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true, orderId: true, paymentId: true, reason: true, amountMinor: true,
+          currency: true, status: true, providerReference: true, requestedBy: true,
+          processedBy: true, createdAt: true, updatedAt: true,
+          order: { select: { orderNumber: true, customer: { select: { email: true } } } },
+          payment: { select: { provider: true, status: true } },
+        },
+      }),
+      this.prisma.refund.count(),
+    ]);
+    return { items, total, page: Math.max(page, 1), pageSize: take };
+  }
+
+  async requestRefund(actorId: string, orderId: string, reason: string) {
+    return this.prisma.$transaction(async tx => {
+      const order = await tx.order.findUnique({
+        where: { id: orderId },
+        include: { payments: true, refunds: true, tickets: true },
+      });
+      if (!order) throw new NotFoundException('Order not found');
+      if (order.status !== OrderStatus.PAID) throw new BadRequestException('Only paid orders can be refunded');
+      if (order.tickets.some(ticket => ticket.status === TicketStatus.USED)) {
+        throw new BadRequestException('An order with checked-in tickets cannot be fully refunded');
+      }
+      if (order.refunds.some(refund => [RefundStatus.REQUESTED, RefundStatus.PROCESSING, RefundStatus.SUCCEEDED].includes(refund.status))) {
+        throw new ConflictException('This order already has an active or completed refund');
+      }
+      const payment = order.payments.find(item => item.status === PaymentStatus.SUCCEEDED);
+      if (!payment) throw new BadRequestException('No successful payment is available to refund');
+
+      const refund = await tx.refund.create({
+        data: {
+          orderId: order.id,
+          paymentId: payment.id,
+          requestedBy: actorId,
+          reason: reason.trim(),
+          amountMinor: order.totalMinor,
+          currency: order.currency,
+          status: RefundStatus.REQUESTED,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: 'REFUND_REQUESTED',
+          entityType: 'Refund',
+          entityId: refund.id,
+          metadata: { orderNumber: order.orderNumber, amountMinor: refund.amountMinor, currency: refund.currency, provider: payment.provider },
+        },
+      });
+      return refund;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
+  async completeRefund(actorId: string, refundId: string, providerReference: string) {
+    return this.prisma.$transaction(async tx => {
+      const refund = await tx.refund.findUnique({
+        where: { id: refundId },
+        include: { order: { include: { items: true, tickets: true } }, payment: true },
+      });
+      if (!refund) throw new NotFoundException('Refund not found');
+      if (![RefundStatus.REQUESTED, RefundStatus.PROCESSING].includes(refund.status)) {
+        throw new BadRequestException('Only requested or processing refunds can be completed');
+      }
+      if (refund.order.tickets.some(ticket => ticket.status === TicketStatus.USED)) {
+        throw new BadRequestException('An order with checked-in tickets cannot be refunded');
+      }
+
+      const changed = await tx.refund.updateMany({
+        where: { id: refund.id, status: { in: [RefundStatus.REQUESTED, RefundStatus.PROCESSING] } },
+        data: { status: RefundStatus.SUCCEEDED, processedBy: actorId, providerReference: providerReference.trim() },
+      });
+      if (changed.count !== 1) throw new ConflictException('Refund state changed; refresh and retry');
+
+      const paymentChanged = await tx.payment.updateMany({
+        where: { id: refund.paymentId, status: PaymentStatus.SUCCEEDED },
+        data: { status: PaymentStatus.REFUNDED },
+      });
+      if (paymentChanged.count !== 1) throw new ConflictException('Payment is not in a refundable state');
+
+      const orderChanged = await tx.order.updateMany({
+        where: { id: refund.orderId, status: OrderStatus.PAID },
+        data: { status: OrderStatus.REFUNDED },
+      });
+      if (orderChanged.count !== 1) throw new ConflictException('Order is not in a refundable state');
+
+      await tx.ticket.updateMany({
+        where: { orderId: refund.orderId, status: TicketStatus.VALID },
+        data: { status: TicketStatus.REFUNDED },
+      });
+      for (const item of refund.order.items) {
+        const stock = await tx.ticketType.updateMany({
+          where: { id: item.ticketTypeId, quantitySold: { gte: item.quantity } },
+          data: { quantitySold: { decrement: item.quantity } },
+        });
+        if (stock.count !== 1) throw new ConflictException('Ticket inventory could not be restored');
+      }
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: 'REFUND_COMPLETED',
+          entityType: 'Refund',
+          entityId: refund.id,
+          metadata: { orderId: refund.orderId, amountMinor: refund.amountMinor, currency: refund.currency, providerReference },
+        },
+      });
+      return { id: refund.id, status: RefundStatus.SUCCEEDED };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
+  async rejectRefund(actorId: string, refundId: string, reason: string) {
+    return this.prisma.$transaction(async tx => {
+      const refund = await tx.refund.findUnique({ where: { id: refundId } });
+      if (!refund) throw new NotFoundException('Refund not found');
+      if (![RefundStatus.REQUESTED, RefundStatus.PROCESSING].includes(refund.status)) {
+        throw new BadRequestException('Only pending refunds can be rejected');
+      }
+      const updated = await tx.refund.updateMany({
+        where: { id: refundId, status: { in: [RefundStatus.REQUESTED, RefundStatus.PROCESSING] } },
+        data: { status: RefundStatus.REJECTED, processedBy: actorId, reason: refund.reason + ' | Rejected: ' + reason.trim() },
+      });
+      if (updated.count !== 1) throw new ConflictException('Refund state changed; refresh and retry');
+      await tx.auditLog.create({
+        data: { actorId, action: 'REFUND_REJECTED', entityType: 'Refund', entityId: refundId, metadata: { reason: reason.trim() } },
+      });
+      return { id: refundId, status: RefundStatus.REJECTED };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 

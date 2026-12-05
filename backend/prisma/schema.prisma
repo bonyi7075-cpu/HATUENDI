@@ -62,6 +62,14 @@ enum TicketStatus {
   REFUNDED
 }
 
+enum RefundStatus {
+  REQUESTED
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  REJECTED
+}
+
 model User {
   id           String    @id @default(cuid())
   email        String    @unique
@@ -190,6 +198,7 @@ model Order {
   payments      Payment[]
   tickets       Ticket[]
   commissions   CommissionLedgerEntry[]
+  refunds       Refund[]
 
   @@index([customerId, createdAt])
   @@index([status, expiresAt])
@@ -224,6 +233,7 @@ model Payment {
   updatedAt         DateTime        @updatedAt
   order             Order           @relation(fields: [orderId], references: [id])
   attempts          PaymentAttempt[]
+  refunds           Refund[]
 
   @@unique([provider, providerReference])
   @@index([orderId, status])
@@ -294,4 +304,24 @@ model AuditLog {
 
   @@index([actorId, createdAt])
   @@index([entityType, entityId])
+}
+
+model Refund {
+  id               String       @id @default(cuid())
+  orderId          String
+  paymentId        String
+  requestedBy      String
+  processedBy      String?
+  reason           String
+  amountMinor      Int
+  currency         Currency
+  status           RefundStatus @default(REQUESTED)
+  providerReference String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  order            Order        @relation(fields: [orderId], references: [id])
+  payment          Payment      @relation(fields: [paymentId], references: [id])
+
+  @@index([orderId, status])
+  @@index([paymentId, status])
 }
