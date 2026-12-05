@@ -4,6 +4,7 @@ import { AuthenticatedRequest, AuthGuard } from '../auth/auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { CreateEventDto } from './dto/create-event.dto';
+import { CreateTicketTypeDto } from './dto/create-ticket-type.dto';
 import { EventsService } from './events.service';
 
 @Controller('events')
@@ -22,6 +23,13 @@ export class EventsController {
     const userId = request.user?.id;
     if (typeof userId !== 'string') throw new Error('Authenticated user context missing');
     return this.events.createDraft(dto, userId);
+  }
+
+  @Post('admin/:eventId/ticket-types')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  createTicketType(@Param('eventId') eventId: string, @Body() dto: CreateTicketTypeDto) {
+    return this.events.createTicketType(eventId, dto);
   }
 
   @Post('admin/:id/publish')

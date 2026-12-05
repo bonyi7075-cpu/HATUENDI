@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { EventStatus } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { CreateEventDto } from './dto/create-event.dto';
+import { CreateTicketTypeDto } from './dto/create-ticket-type.dto';
 
 @Injectable()
 export class EventsService {
@@ -36,6 +37,31 @@ export class EventsService {
         status: EventStatus.DRAFT,
       },
       include: { venue: true },
+    });
+  }
+
+  async createTicketType(eventId: string, dto: CreateTicketTypeDto) {
+    const event = await this.prisma.event.findUnique({ where: { id: eventId } });
+    if (!event) throw new NotFoundException('Event not found');
+    if (event.status !== EventStatus.DRAFT && event.status !== EventStatus.REVIEW) {
+      throw new BadRequestException('Ticket types can only be added to draft or review events');
+    }
+    if (dto.salesStart && dto.salesEnd && new Date(dto.salesEnd) <= new Date(dto.salesStart)) {
+      throw new BadRequestException('Ticket sales end must be after sales start');
+    }
+
+    return this.prisma.ticketType.create({
+      data: {
+        eventId,
+        name: dto.name.trim(),
+        description: dto.description?.trim(),
+        currency: dto.currency,
+        priceMinor: dto.priceMinor,
+        quantityTotal: dto.quantityTotal,
+        salesStart: dto.salesStart ? new Date(dto.salesStart) : undefined,
+        salesEnd: dto.salesEnd ? new Date(dto.salesEnd) : undefined,
+        commissionRate: 0.1,
+      },
     });
   }
 
