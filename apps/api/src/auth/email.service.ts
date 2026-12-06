@@ -47,6 +47,35 @@ export class EmailService {
       throw new InternalServerErrorException('Unable to send verification email.');
     }
   }
+  async sendPasswordResetEmail(email: string, token: string): Promise<void> {
+    const provider = this.config.get<string>('EMAIL_PROVIDER', 'console');
+    const baseUrl = this.config.get<string>('APP_BASE_URL', 'http://localhost:3000');
+    const resetUrl = new URL('/reset-password', baseUrl);
+    resetUrl.searchParams.set('token', token);
+    if (provider === 'console') {
+      if (this.config.get<string>('NODE_ENV') === 'production') throw new InternalServerErrorException('Console email delivery is disabled in production.');
+      this.logger.warn(`Development password reset link for ${email}: ${resetUrl.toString()}`);
+      return;
+    }
+    const apiKey = this.config.get<string>('RESEND_API_KEY');
+    const from = this.config.get<string>('EMAIL_FROM');
+    if (!apiKey || !from) throw new InternalServerErrorException('Email provider is not configured.');
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from, to: [email], subject: 'Reset your HATUENDI password',
+        html: `<p>A password reset was requested for your HATUENDI account.</p><p><a href="${resetUrl.toString()}">Reset password</a></p><p>This single-use link expires in one hour. If you did not request it, ignore this email.</p>`,
+        text: `Reset your HATUENDI password within one hour: ${resetUrl.toString()}. If you did not request this, ignore this email.`,
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok) {
+      this.logger.error(`Password reset email provider returned HTTP ${response.status}.`);
+      throw new InternalServerErrorException('Unable to send password reset email.');
+    }
+  }
+
   async sendTicketConfirmation(input: {
     email: string; firstName: string; orderReference: string; eventTitle: string;
     startsAt: Date; venueName: string; city: string;
