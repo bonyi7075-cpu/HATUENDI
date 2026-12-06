@@ -24,6 +24,7 @@ export const Nav: React.FC = () => {
             <a key={l.href} href={l.href} className="transition-colors hover:text-ink">{l.label}</a>
           ))}
           {API_BASE && <a href="/account" className="text-sm transition-colors hover:text-ink">My account</a>}
+          {API_BASE && <a href="/organiser" className="text-sm transition-colors hover:text-ink">Organise an event</a>}
           <a href={TICKETS_HREF} data-magnetic className="rounded-full bg-accent px-5 py-2 font-semibold text-on-accent transition-colors hover:bg-accent-hover">
             Get tickets
           </a>
@@ -44,6 +45,7 @@ export const Nav: React.FC = () => {
             <a key={l.href} href={l.href} onClick={() => setOpen(false)} className="rounded-md py-3 text-ink">{l.label}</a>
           ))}
           {API_BASE && <a href="/account" onClick={() => setOpen(false)} className="rounded-md py-3 text-ink">My account</a>}
+          {API_BASE && <a href="/organiser" onClick={() => setOpen(false)} className="rounded-md py-3 text-ink">Organise an event</a>}
           <a href={TICKETS_HREF} onClick={() => setOpen(false)} className="mt-2 rounded-full bg-accent py-3 text-center font-semibold text-on-accent">Get tickets</a>
         </nav>
       )}
