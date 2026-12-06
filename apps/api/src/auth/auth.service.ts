@@ -19,7 +19,7 @@ interface RequestMetadata {
   userAgent?: string;
 }
 
-interface TokenPair {
+export interface TokenPair {
   tokenType: 'Bearer';
   accessToken: string;
   refreshToken: string;
