@@ -155,3 +155,17 @@ The operations API provides record-keeping and coordination tools; it does not r
 - GET/POST `/api/v1/events/:eventId/zones` — view/create venue zones. If venue capacity is known, total zone capacity cannot exceed it.
 
 Readiness, run-of-show, staffing, incident and zone changes are permission-checked and audited. Staff must be assigned to the event to use gate scanning; a revoked gate assignment cannot scan tickets. The operations dashboard shows readiness completion, open/high-priority incidents, ticket issuance/check-ins and active staff. Incident reporting is a workflow record, not emergency dispatch; emergency response procedures and contacts must be defined outside the software.
+
+## Private organisation verification documents
+
+The verification upload flow uses presigned PUT/GET URLs for a private S3-compatible bucket. The API generates opaque keys under `verification/<organisationId>/<userId>/`; callers cannot choose object keys. Uploads are limited to PDF/JPEG/PNG and 10 MB per file. Submission performs a server-side HEAD check of object existence, size and content type.
+
+- POST `/api/v1/organisations/:organisationId/verification/upload-url` — obtain a five-minute presigned PUT URL and storage key.
+- POST `/api/v1/organisations/:organisationId/verification` — submit uploaded keys; the scan status becomes `PENDING_SCAN`.
+- POST `/api/v1/internal/verification-documents/:verificationId/scan-result` — trusted malware scanner callback with header `x-hatuendi-scanner-secret` and body `{"status":"CLEAN" | "INFECTED"}`.
+- GET `/api/v1/admin/organisation-verifications/:verificationId/documents` — administrator-only five-minute presigned GET links, available only after scan status is CLEAN.
+- POST `/api/v1/admin/organisation-verifications/:verificationId/review` — approval/rejection is blocked until every document has been marked CLEAN.
+
+Configure `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_REGION`, `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_ACCESS_KEY`, `OBJECT_STORAGE_SECRET_KEY` and optionally `OBJECT_STORAGE_SESSION_TOKEN`. Configure `DOCUMENT_SCANNER_WEBHOOK_SECRET` with a high-entropy secret of at least 32 characters. Configure the bucket CORS policy to allow PUT from the exact web origin and the required Content-Type header; keep bucket public access blocked.
+
+**Important:** the API provides the authenticated callback contract but does not include or deploy a malware-scanning worker. A trusted scanner (for example, a separately operated ClamAV/GuardDuty-backed worker) must inspect every uploaded object and call the callback only after scanning all files. Until that worker and its alerting/retry path are deployed, submissions remain PENDING_SCAN and administrators cannot approve them. Configure lifecycle deletion for abandoned uploads and quarantined infected files under the applicable retention policy.
