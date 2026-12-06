@@ -112,3 +112,7 @@ The integration uses card and M-Pesa options for KES and card for USD. It applie
 - POST `/api/v1/gate/events/:eventId/check-in` — check in a ticket using its QR payload. Requires an active OWNER, ADMIN, EVENT_MANAGER or GATE_STAFF membership for the event's organisation.
 
 The QR payload is an opaque high-entropy ticket code. The API stores its SHA-256 hash and uses an atomic state transition from ISSUED to USED to prevent duplicate admission. The event check-in window opens six hours before the scheduled start and closes at the event end. The buyer's order endpoint returns issued ticket codes for QR rendering; do not expose codes in public event responses.
+
+## Financial ledger
+
+Every provider-verified payment is posted to an append-only double-entry ledger in the same database transaction as the order state change. Normal sales debit PSP clearing and credit organiser payable (90%) plus HATUENDI commission revenue (10%). A payment received after an order expires is posted to customer refund payable and flagged `REFUND_REQUIRED`; no ticket is issued. Ledger amounts are integer minor units and every posting is balanced by construction. Provider settlement fees, payout execution, refund execution and reconciliation statements remain separate operational workflows.
