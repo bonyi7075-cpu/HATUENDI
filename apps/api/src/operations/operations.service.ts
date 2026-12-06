@@ -141,8 +141,11 @@ export class OperationsService {
     const assignment = await this.prisma.eventStaffAssignment.findFirst({
       where: { eventId, userId, status: EventStaffStatus.ACTIVE, role: { in: [EventStaffRole.SAFETY_LEAD, EventStaffRole.EVENT_OPERATIONS, EventStaffRole.MEDICAL_LEAD, EventStaffRole.SECURITY_LEAD] } },
     });
+    const incidentWhere = manager || assignment
+      ? { eventId }
+      : { eventId, OR: [{ reportedByUserId: userId }, { assignedToUserId: userId }] };
     return this.prisma.eventIncident.findMany({
-      where: { eventId, ...(manager ? {} : { OR: [{ reportedByUserId: userId }, { assignedToUserId: userId }, ...(assignment ? [{}] : [])] }) },
+      where: incidentWhere,
       include: { reportedBy: { select: { id: true, firstName: true, lastName: true } },
         assignedTo: { select: { id: true, firstName: true, lastName: true } } },
       orderBy: [{ severity: 'desc' }, { createdAt: 'desc' }],
