@@ -105,5 +105,8 @@ Implementation is organised as stacked draft pull requests. Review and merge the
 10. [#14 Event operations and safety coordination](https://github.com/bonyi7075-cpu/HATUENDI/pull/14)
 11. [#13 Organiser and admin portals](https://github.com/bonyi7075-cpu/HATUENDI/pull/13)
 12. [#15 Private verification storage, ClamAV scanning and gate QR scanner](https://github.com/bonyi7075-cpu/HATUENDI/pull/15)
+13. [#17 Password recovery and session revocation](https://github.com/bonyi7075-cpu/HATUENDI/pull/17)
+
+PR #16 is an earlier duplicate event-lifecycle attempt and is not part of the canonical delivery chain; PR #9 is the event implementation used by the ticketing and later platform milestones.
 
 **This repository is not yet a production deployment.** Cloud resources, DNS, live Pesapal merchant credentials, verified email sender, object-storage bucket, scanner service, production secrets, backups, monitoring, legal policies and end-to-end acceptance testing require authorised setup. Do not accept real payments or sell public tickets until those launch gates are complete.
