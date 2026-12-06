@@ -46,6 +46,18 @@ enum TicketOrderStatus {
   REFUNDED
 }
 
+enum LedgerAccount {
+  PSP_CLEARING
+  ORGANISER_PAYABLE
+  PLATFORM_COMMISSION_REVENUE
+  CUSTOMER_REFUND_PAYABLE
+}
+
+enum LedgerSide {
+  DEBIT
+  CREDIT
+}
+
 enum PaymentStatus {
   INITIATED
   SUCCESSFUL
@@ -277,6 +289,7 @@ model TicketOrder {
   items          TicketOrderItem[]
   tickets        Ticket[]
   payments       Payment[]
+  ledgerTransactions LedgerTransaction[]
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
   @@index([status, expiresAt])
@@ -333,7 +346,38 @@ model Payment {
   user                  User          @relation(fields: [userId], references: [id], onDelete: Restrict)
   createdAt             DateTime      @default(now())
   updatedAt             DateTime      @updatedAt
+  ledgerTransaction     LedgerTransaction?
   @@index([orderId, status])
   @@index([userId, createdAt])
   @@map("payments")
+}
+
+
+model LedgerTransaction {
+  id          String        @id @default(cuid()) @db.VarChar(30)
+  reference   String        @unique @db.VarChar(100)
+  paymentId   String?       @unique @db.VarChar(30)
+  orderId     String        @db.VarChar(30)
+  currency    EventCurrency
+  amountMinor Int
+  description String        @db.VarChar(300)
+  payment     Payment?      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  order       TicketOrder   @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  entries     LedgerEntry[]
+  createdAt   DateTime      @default(now())
+  @@index([orderId, createdAt])
+  @@map("ledger_transactions")
+}
+
+model LedgerEntry {
+  id            String        @id @default(cuid()) @db.VarChar(30)
+  transactionId String        @db.VarChar(30)
+  account       LedgerAccount
+  side          LedgerSide
+  amountMinor   Int
+  currency      EventCurrency
+  transaction   LedgerTransaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  createdAt     DateTime      @default(now())
+  @@index([account, currency, createdAt])
+  @@map("ledger_entries")
 }
