@@ -17,6 +17,11 @@ export class OrganisationAdminController {
     return this.organisations.listPending();
   }
 
+  @Get(':verificationId/documents')
+  documents(@Param('verificationId') id: string) {
+    return this.organisations.getVerificationDocuments(id);
+  }
+
   @Post(':verificationId/review')
   review(@Req() req: AuthRequest, @Param('verificationId') id: string, @Body() dto: ReviewVerificationDto) {
     return this.organisations.review(req.user.sub, id, dto);
