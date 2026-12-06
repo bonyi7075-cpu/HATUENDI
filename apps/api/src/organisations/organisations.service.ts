@@ -54,7 +54,7 @@ export class OrganisationsService {
 
   async submitVerification(userId: string, organisationId: string, dto: SubmitVerificationDto) {
     const membership = await this.requireMembership(userId, organisationId);
-    if (![MembershipRole.OWNER, MembershipRole.ADMIN].includes(membership.role)) {
+    if (membership.role !== MembershipRole.OWNER && membership.role !== MembershipRole.ADMIN) {
       throw new ForbiddenException('Only organisation owners and administrators can submit verification.');
     }
     const organisation = await this.prisma.organisation.findUnique({ where: { id: organisationId } });
