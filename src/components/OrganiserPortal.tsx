@@ -1,0 +1,201 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { ArrowLeft, Building2, CalendarDays, CheckCircle2, ClipboardList, LogOut, ShieldCheck, Wallet } from 'lucide-react';
+import { API_BASE } from '../site/siteConfig';
+
+type User = { id: string; email: string; firstName: string; lastName: string };
+type Organisation = { id: string; displayName: string; legalName: string; status: string; countryCode: string };
+type OrgEvent = { id: string; title: string; slug: string; status: string; startsAt: string; endsAt: string; ticketTypes: { id: string; name: string; priceMinor: number; quantity: number; soldQuantity: number }[] };
+type Summary = { paidOrders: number; grossSalesMinor: number; commissionMinor: number; organiserNetMinor: number; validTickets: number; usedTickets: number };
+type Ops = { readiness: { requiredTasks: number; completedTasks: number; completionPercent: number }; incidents: { open: number; highPriority: number }; attendance: { issuedTickets: number; checkedIn: number; remaining: number }; activeStaff: number };
+type Task = { id: string; title: string; category: string; status: string; isRequired: boolean };
+type Incident = { id: string; summary: string; severity: string; status: string; escalationRequired: boolean };
+const field = 'mt-2 w-full rounded-xl border border-ink/15 bg-white px-4 py-3 text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/20';
+const button = 'rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-on-accent disabled:opacity-50';
+const api = async <T,>(path: string, options: RequestInit = {}, token?: string): Promise<T> => {
+  if (!API_BASE) throw new Error('HATUENDI API is not configured.');
+  const response = await fetch(API_BASE + path, { ...options, credentials: 'include', headers: {
+    ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers,
+  }});
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(Array.isArray(data.message) ? data.message.join(', ') : data.message || 'Request failed.');
+  return data as T;
+};
+const cash = (minor: number, currency = 'KES') => new Intl.NumberFormat('en-KE', { style: 'currency', currency }).format(minor / 100);
+const date = (value: string) => new Date(value).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' });
+
+export const OrganiserPortal: React.FC = () => {
+  const [token, setToken] = useState('');
+  const [user, setUser] = useState<User | null>(null);
+  const [organisations, setOrganisations] = useState<Organisation[]>([]);
+  const [organisationId, setOrganisationId] = useState('');
+  const [events, setEvents] = useState<OrgEvent[]>([]);
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [settlements, setSettlements] = useState<any[]>([]);
+  const [selectedEvent, setSelectedEvent] = useState('');
+  const [ops, setOps] = useState<Ops | null>(null);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const loadOrganisations = useCallback(async (access: string) => {
+    const data = await api<Organisation[]>('/organisations/mine', {}, access);
+    setOrganisations(data);
+    if (!organisationId && data.length) setOrganisationId(data[0].id);
+  }, [organisationId]);
+
+  const loadOrgData = useCallback(async (access: string, id: string) => {
+    const [orgEvents, finance, batches] = await Promise.all([
+      api<OrgEvent[]>(`/organisations/${id}/events`, {}, access),
+      api<Summary>(`/organisations/${id}/finance/summary`, {}, access),
+      api<any[]>(`/organisations/${id}/settlements`, {}, access),
+    ]);
+    setEvents(orgEvents); setSummary(finance); setSettlements(batches);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    try {
+      const pair = await api<{ accessToken: string; user: User }>('/auth/web/refresh', { method: 'POST' });
+      setToken(pair.accessToken); setUser(pair.user);
+      await loadOrganisations(pair.accessToken);
+    } catch { setToken(''); setUser(null); }
+  }, [loadOrganisations]);
+
+  useEffect(() => { void refresh().finally(() => setBusy(false)); }, [refresh]);
+  useEffect(() => { if (token && organisationId) void loadOrgData(token, organisationId).catch(err => setError(err.message)); }, [token, organisationId, loadOrgData]);
+  useEffect(() => {
+    if (!token || !selectedEvent) { setOps(null); setTasks([]); setIncidents([]); return; }
+    Promise.all([
+      api<Ops>(`/events/${selectedEvent}/operations`, {}, token),
+      api<Task[]>(`/events/${selectedEvent}/readiness`, {}, token),
+      api<Incident[]>(`/events/${selectedEvent}/incidents`, {}, token),
+    ]).then(([dashboard, readiness, reports]) => { setOps(dashboard); setTasks(readiness); setIncidents(reports); })
+      .catch(err => setError(err.message));
+  }, [token, selectedEvent]);
+
+  const signIn = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); setBusy(true); setError('');
+    const form = new FormData(event.currentTarget);
+    try {
+      const pair = await api<{ accessToken: string; user: User }>('/auth/web/login', { method: 'POST', body: JSON.stringify({ email: form.get('email'), password: form.get('password') }) });
+      setToken(pair.accessToken); setUser(pair.user); await loadOrganisations(pair.accessToken);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to sign in.'); }
+    finally { setBusy(false); }
+  };
+  const signOut = async () => { await api('/auth/web/logout', { method: 'POST' }).catch(() => undefined); setToken(''); setUser(null); setOrganisations([]); setOrganisationId(''); };
+
+  const createOrganisation = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); setBusy(true); setError(''); setNotice('');
+    const form = new FormData(event.currentTarget);
+    try {
+      const org = await api<Organisation>('/organisations', { method: 'POST', body: JSON.stringify({
+        legalName: form.get('legalName'), displayName: form.get('displayName'),
+        registrationNumber: form.get('registrationNumber'), countryCode: form.get('countryCode') || 'KE',
+      }) }, token);
+      await loadOrganisations(token); setOrganisationId(org.id); setNotice('Organisation created. Complete private document verification before creating events.');
+      event.currentTarget.reset();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to create organisation.'); }
+    finally { setBusy(false); }
+  };
+
+  const createEvent = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); if (!organisationId) return;
+    setBusy(true); setError(''); setNotice('');
+    const form = new FormData(event.currentTarget);
+    const artists = String(form.get('artists') || '').split(',').map(name => name.trim()).filter(Boolean).map(name => ({ name }));
+    try {
+      await api(`/organisations/${organisationId}/events`, { method: 'POST', body: JSON.stringify({
+        title: form.get('title'), description: form.get('description'),
+        startsAt: new Date(String(form.get('startsAt'))).toISOString(), endsAt: new Date(String(form.get('endsAt'))).toISOString(),
+        timezone: form.get('timezone') || 'Africa/Nairobi', currency: form.get('currency'),
+        venue: { name: form.get('venueName'), address: form.get('venueAddress'), city: form.get('city'), countryCode: 'KE', capacity: Number(form.get('capacity')) || undefined },
+        artists,
+        ticketTypes: [{ name: form.get('ticketName'), priceMinor: Math.round(Number(form.get('price')) * 100), quantity: Number(form.get('quantity')), maxPerOrder: Number(form.get('maxPerOrder')) || 10 }],
+      }) }, token);
+      await loadOrgData(token, organisationId); setNotice('Event draft created. Review the details and submit it for HATUENDI approval.');
+      event.currentTarget.reset();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to create event.'); }
+    finally { setBusy(false); }
+  };
+
+  const submitEvent = async (eventId: string) => {
+    setBusy(true); setError('');
+    try { await api(`/events/${eventId}/submit`, { method: 'POST' }, token); await loadOrgData(token, organisationId); setNotice('Event submitted for HATUENDI review. Only HATUENDI administrators can publish it.'); }
+    catch (err) { setError(err instanceof Error ? err.message : 'Unable to submit event.'); }
+    finally { setBusy(false); }
+  };
+
+  const createTask = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); if (!selectedEvent) return;
+    const form = new FormData(event.currentTarget); setBusy(true); setError('');
+    try {
+      await api(`/events/${selectedEvent}/readiness`, { method: 'POST', body: JSON.stringify({ category: form.get('category'), title: form.get('title'), description: form.get('description'), isRequired: true }) }, token);
+      const list = await api<Task[]>(`/events/${selectedEvent}/readiness`, {}, token); setTasks(list); setNotice('Readiness task added.');
+      event.currentTarget.reset();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to add task.'); }
+    finally { setBusy(false); }
+  };
+
+  const updateTask = async (task: Task, status: string) => {
+    try {
+      await api(`/events/${selectedEvent}/readiness/${task.id}`, { method: 'PATCH', body: JSON.stringify({ status }) }, token);
+      setTasks(await api<Task[]>(`/events/${selectedEvent}/readiness`, {}, token));
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to update task.'); }
+  };
+
+  const requestSettlement = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); if (!organisationId) return;
+    const form = new FormData(event.currentTarget); setBusy(true); setError('');
+    try {
+      await api(`/organisations/${organisationId}/settlements`, { method: 'POST', body: JSON.stringify({
+        currency: form.get('currency'), periodStart: new Date(String(form.get('periodStart'))).toISOString(),
+        periodEnd: new Date(String(form.get('periodEnd'))).toISOString(),
+      }) }, token);
+      await loadOrgData(token, organisationId); setNotice('Settlement request submitted for platform review.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to request settlement.'); }
+    finally { setBusy(false); }
+  };
+
+  if (!API_BASE) return <main className="min-h-screen bg-bg p-8">Configure VITE_API_BASE_URL to use the organiser portal.</main>;
+  return <main className="min-h-screen bg-bg px-5 py-10 sm:px-8"><div className="mx-auto max-w-6xl">
+    <a href="/" className="inline-flex items-center gap-2 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> HATUENDI home</a>
+    <div className="mt-8 flex flex-wrap items-end justify-between gap-4"><div><p className="font-semibold text-accent-text">Organiser Command Centre</p><h1 className="mt-2 font-display text-4xl font-extrabold text-ink">Run your event.</h1></div>
+      {user && <button onClick={signOut} className="inline-flex items-center gap-2 rounded-full border border-line px-4 py-2 text-sm font-semibold"><LogOut className="h-4 w-4" /> Sign out</button>}</div>
+    {error && <p role="alert" className="mt-6 rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+    {notice && <p role="status" className="mt-6 rounded-xl bg-teal-50 p-3 text-sm text-teal-900">{notice}</p>}
+    {!user ? <form onSubmit={signIn} className="mt-10 max-w-md rounded-3xl bg-white p-8"><h2 className="font-display text-2xl font-bold">Sign in to manage events</h2><label className="mt-5 block text-sm font-semibold">Email<input name="email" type="email" required className={field} /></label><label className="mt-4 block text-sm font-semibold">Password<input name="password" type="password" required className={field} /></label><button disabled={busy} className={button + ' mt-6 w-full'}>Sign in</button><p className="mt-4 text-sm text-muted">Need an account? <a href="/account" className="font-semibold text-accent-text">Create one</a></p></form> : (
+      <>
+        <div className="mt-8 flex flex-wrap items-center gap-3 rounded-2xl bg-white p-4"><Building2 className="h-5 w-5 text-accent-text" /><label className="text-sm font-semibold">Organisation<select value={organisationId} onChange={e => { setOrganisationId(e.target.value); setSelectedEvent(''); }} className="ml-3 rounded-xl border border-line bg-bg px-3 py-2">{organisations.map(org => <option key={org.id} value={org.id}>{org.displayName} — {org.status}</option>)}</select></label></div>
+        {organisations.length === 0 && <form onSubmit={createOrganisation} className="mt-8 grid gap-4 rounded-3xl bg-white p-7 md:grid-cols-2"><h2 className="md:col-span-2 font-display text-2xl font-bold">Register your organisation</h2><label className="text-sm font-semibold">Legal name<input name="legalName" required className={field} /></label><label className="text-sm font-semibold">Public name<input name="displayName" required className={field} /></label><label className="text-sm font-semibold">Registration number<input name="registrationNumber" className={field} /></label><label className="text-sm font-semibold">Country code<input name="countryCode" defaultValue="KE" className={field} /></label><button disabled={busy} className={button + ' md:col-span-2'}>Create organisation</button></form>}
+        {organisations.length > 0 && <>
+          <div className="mt-6 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><ShieldCheck className="mr-2 inline h-4 w-4" />Organisation status must be VERIFIED before event creation. Private document upload is not enabled in this release; do not enter public URLs or local file paths as verification documents.</div>
+          {summary && <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[
+            ['Paid orders', String(summary.paidOrders)], ['Gross sales', cash(summary.grossSalesMinor)], ['Commission', cash(summary.commissionMinor)], ['Organiser net', cash(summary.organiserNetMinor)],
+          ].map(([label,value]) => <div key={label} className="rounded-2xl bg-white p-5"><p className="text-sm text-muted">{label}</p><p className="mt-2 font-display text-2xl font-bold text-ink">{value}</p></div>)}</div>}
+          <div className="mt-8 grid gap-8 lg:grid-cols-2">
+            <form onSubmit={createEvent} className="rounded-3xl bg-white p-7"><h2 className="font-display text-2xl font-bold">Create event draft</h2><p className="mt-1 text-sm text-muted">Only verified organisations can create event drafts.</p>
+              <label className="mt-4 block text-sm font-semibold">Event title<input name="title" required minLength={3} className={field} /></label>
+              <label className="mt-4 block text-sm font-semibold">Description<textarea name="description" required minLength={20} rows={3} className={field} /></label>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="text-sm font-semibold">Starts<input name="startsAt" type="datetime-local" required className={field} /></label><label className="text-sm font-semibold">Ends<input name="endsAt" type="datetime-local" required className={field} /></label></div>
+              <label className="mt-4 block text-sm font-semibold">Artists (comma-separated)<input name="artists" className={field} /></label>
+              <div className="mt-5 border-t border-line pt-4"><h3 className="font-semibold">Venue</h3><div className="mt-2 grid gap-3 sm:grid-cols-2"><label className="text-sm">Venue name<input name="venueName" required className={field} /></label><label className="text-sm">City<input name="city" required defaultValue="Nairobi" className={field} /></label><label className="text-sm sm:col-span-2">Address<input name="venueAddress" required className={field} /></label><label className="text-sm">Capacity<input name="capacity" type="number" min="1" className={field} /></label><label className="text-sm">Timezone<input name="timezone" defaultValue="Africa/Nairobi" className={field} /></label></div></div>
+              <div className="mt-5 border-t border-line pt-4"><h3 className="font-semibold">First ticket category</h3><div className="mt-2 grid gap-3 sm:grid-cols-2"><label className="text-sm">Category name<input name="ticketName" required defaultValue="General Admission" className={field} /></label><label className="text-sm">Price<input name="price" type="number" min="0.01" step="0.01" required className={field} /></label><label className="text-sm">Quantity<input name="quantity" type="number" min="1" required className={field} /></label><label className="text-sm">Max per order<input name="maxPerOrder" type="number" min="1" max="20" defaultValue="10" className={field} /></label><label className="text-sm">Currency<select name="currency" className={field}><option>KES</option><option>USD</option></select></label></div></div>
+              <button disabled={busy || organisations.find(o => o.id === organisationId)?.status !== 'VERIFIED'} className={button + ' mt-6 w-full'}>Save draft</button>
+            </form>
+            <section className="rounded-3xl bg-white p-7"><div className="flex items-center justify-between"><h2 className="font-display text-2xl font-bold">Your events</h2><CalendarDays className="h-5 w-5 text-accent-text" /></div>
+              {events.length === 0 ? <p className="mt-4 text-sm text-muted">No events yet.</p> : <ul className="mt-4 space-y-3">{events.map(event => <li key={event.id} className="rounded-2xl border border-line p-4"><div className="flex items-center justify-between gap-3"><strong>{event.title}</strong><span className="rounded-full bg-panel px-3 py-1 text-xs font-bold">{event.status}</span></div><p className="mt-1 text-sm text-muted">{date(event.startsAt)} · {event.ticketTypes.length} ticket categories</p><div className="mt-3 flex flex-wrap gap-2"><button onClick={() => setSelectedEvent(event.id)} className="rounded-full border border-line px-4 py-2 text-xs font-semibold">Operations</button>{(event.status === 'DRAFT' || event.status === 'REJECTED') && <button disabled={busy} onClick={() => void submitEvent(event.id)} className="rounded-full bg-accent px-4 py-2 text-xs font-semibold text-white">Submit for approval</button>}</div></li>)}</ul>}
+            </section>
+          </div>
+          {selectedEvent && <section className="mt-8 rounded-3xl bg-white p-7"><div className="flex items-center gap-3"><ClipboardList className="h-5 w-5 text-accent-text" /><h2 className="font-display text-2xl font-bold">Event operations</h2></div>
+            {ops && <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[['Readiness', ops.readiness.completionPercent + '%'],['Open incidents', String(ops.incidents.open)],['Tickets checked in', ops.attendance.checkedIn + ' / ' + ops.attendance.issuedTickets],['Active staff', String(ops.activeStaff)]].map(([label,value]) => <div key={label} className="rounded-xl bg-panel p-4"><p className="text-sm text-muted">{label}</p><p className="mt-1 font-display text-2xl font-bold">{value}</p></div>)}</div>}
+            <div className="mt-6 grid gap-6 lg:grid-cols-2"><div><h3 className="font-display text-lg font-bold">Readiness checklist</h3><form onSubmit={createTask} className="mt-3 grid gap-2 sm:grid-cols-2"><input name="title" required placeholder="Task title" className={field} /><select name="category" className={field}><option>LICENSING</option><option>VENUE</option><option>SAFETY</option><option>SECURITY</option><option>MEDICAL</option><option>ARTISTS</option><option>PRODUCTION</option><option>ACCESSIBILITY</option><option>INSURANCE</option><option>TICKETING</option><option>STAFFING</option><option>OTHER</option></select><textarea name="description" placeholder="Notes" className={field + ' sm:col-span-2'} /><button className={button + ' sm:col-span-2'}>Add task</button></form><ul className="mt-4 space-y-2">{tasks.map(task => <li key={task.id} className="flex items-center justify-between gap-3 rounded-xl border border-line p-3"><span className="text-sm"><strong>{task.title}</strong><span className="block text-xs text-muted">{task.category} · {task.status}</span></span><select aria-label={'Status for ' + task.title} value={task.status} onChange={e => void updateTask(task,e.target.value)} className="rounded-lg border border-line bg-bg px-2 py-1 text-xs"><option>NOT_STARTED</option><option>IN_PROGRESS</option><option>BLOCKED</option><option>COMPLETE</option></select></li>)}</ul></div>
+              <div><h3 className="font-display text-lg font-bold">Incident log</h3><ul className="mt-4 space-y-2">{incidents.map(incident => <li key={incident.id} className="rounded-xl border border-line p-3"><div className="flex justify-between gap-2"><strong className="text-sm">{incident.summary}</strong><span className="text-xs font-bold">{incident.severity}</span></div><p className="mt-1 text-xs text-muted">{incident.status}{incident.escalationRequired ? ' · Escalation required' : ''}</p></li>)}</ul><p className="mt-3 text-xs text-muted">Incident reporting and escalation records do not replace emergency services or an event safety plan.</p></div></div>
+          </section>}
+          <section className="mt-8 rounded-3xl bg-white p-7"><div className="flex items-center gap-3"><Wallet className="h-5 w-5 text-accent-text" /><h2 className="font-display text-xl font-bold">Settlements</h2></div><form onSubmit={requestSettlement} className="mt-4 grid gap-3 sm:grid-cols-3"><label className="text-sm">Currency<select name="currency" className={field}><option>KES</option><option>USD</option></select></label><label className="text-sm">Period start<input name="periodStart" type="date" required className={field} /></label><label className="text-sm">Period end (exclusive)<input name="periodEnd" type="date" required className={field} /></label><button disabled={busy} className={button + ' sm:col-span-3'}>Request settlement</button></form><ul className="mt-4 space-y-2">{settlements.map(batch => <li key={batch.id} className="flex flex-wrap justify-between gap-3 rounded-xl border border-line p-3 text-sm"><span>{batch.currency} · {cash(batch.netPayableMinor,batch.currency)}</span><strong>{batch.status}</strong></li>)}</ul></section>
+        </>}
+      </>
+    )}
+  </div></main>;
+};
