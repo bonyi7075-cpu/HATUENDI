@@ -75,7 +75,6 @@ export const TicketStore: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const [verificationToken, setVerificationToken] = useState('');
   const [verified, setVerified] = useState(false);
 
   const selectedCategory = categories.find(category => category.id === categoryId);
@@ -85,10 +84,11 @@ export const TicketStore: React.FC = () => {
 
   useEffect(() => {
     if (!API_BASE) return;
+    const savedOrder = window.sessionStorage.getItem('hatuendi:lastOrderReference');
+    if (savedOrder) setOrderReference(savedOrder);
     const params = new URLSearchParams(window.location.search);
     const token = params.get('token') || params.get('verifyToken');
     if (token) {
-      setVerificationToken(token);
       setLoading(true);
       api<{ message: string }>('/auth/verify-email', { method: 'POST', body: JSON.stringify({ token }) })
         .then(result => { setVerified(true); setMessage(result.message); })
@@ -165,6 +165,7 @@ export const TicketStore: React.FC = () => {
         auth.accessToken,
       );
       setOrderReference(reserved.orderReference);
+      window.sessionStorage.setItem('hatuendi:lastOrderReference', reserved.orderReference);
       const payment = await api<{ checkoutUrl: string }>(
         `/ticket-orders/${encodeURIComponent(reserved.orderReference)}/payments`,
         { method: 'POST' },
@@ -232,6 +233,8 @@ export const TicketStore: React.FC = () => {
                   </select>
                 </label>
                 {selectedCategory?.description && <p className="text-sm text-muted">{selectedCategory.description}</p>}
+                <label className="block text-sm font-semibold text-ink">Attendee name<input required minLength={2} maxLength={200} value={form.attendeeName} onChange={e => setField('attendeeName', e.target.value)} className="mt-2 w-full rounded-xl border border-line bg-bg px-3 py-3 font-normal" /></label>
+                <label className="block text-sm font-semibold text-ink">Mobile number<input required type="tel" minLength={7} maxLength={30} placeholder="+254 7XX XXX XXX" value={form.phone} onChange={e => setField('phone', e.target.value)} className="mt-2 w-full rounded-xl border border-line bg-bg px-3 py-3 font-normal" /></label>
                 <div className="flex items-center justify-between gap-4">
                   <label htmlFor="ticket-quantity" className="text-sm font-semibold text-ink">Quantity</label>
                   <input id="ticket-quantity" type="number" min="1" max={maximum} value={quantity} onChange={e => setQuantity(Math.max(1, Math.min(maximum, Number(e.target.value) || 1)))} className="w-24 rounded-xl border border-line bg-bg px-3 py-2 text-center" />
