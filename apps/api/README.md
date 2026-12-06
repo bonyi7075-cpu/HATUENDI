@@ -105,3 +105,9 @@ Configure `FLW_SECRET_KEY`, `FLW_WEBHOOK_SECRET_HASH` and `FLW_REDIRECT_URL` in 
 - POST `/api/v1/webhooks/flutterwave` — validate the webhook secret, then independently verify the transaction with Flutterwave before marking an order paid.
 
 The integration uses card and M-Pesa options for KES and card for USD. It applies a 10% platform commission through Flutterwave split-payment transaction charges. Each organisation must have a Flutterwave subaccount ID configured in `paymentSubaccountId` before checkout is enabled. This field must only be populated after payout-account verification and provider onboarding. Successful verified payments issue opaque ticket codes; late payments are marked `REFUND_REQUIRED` rather than issuing tickets. Refund execution, payouts, settlement reconciliation and dispute handling still require dedicated workflows and operational controls.
+
+## Gate admission and QR check-in
+
+- POST `/api/v1/gate/events/:eventId/check-in` — check in a ticket using its QR payload. Requires an active OWNER, ADMIN, EVENT_MANAGER or GATE_STAFF membership for the event's organisation.
+
+The QR payload is an opaque high-entropy ticket code. The API stores its SHA-256 hash and uses an atomic state transition from ISSUED to USED to prevent duplicate admission. The event check-in window opens six hours before the scheduled start and closes at the event end. The buyer's order endpoint returns issued ticket codes for QR rendering; do not expose codes in public event responses.
