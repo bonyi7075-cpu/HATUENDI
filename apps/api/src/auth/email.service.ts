@@ -55,9 +55,10 @@ export class EmailService {
     const provider = this.config.get<string>('EMAIL_PROVIDER', 'console');
     const baseUrl = this.config.get<string>('APP_BASE_URL', 'http://localhost:5173');
     const walletUrl = new URL('/account', baseUrl).toString();
-    const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-    })[char] || char);
+    const escapeHtml = (value: string) => {
+      const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+      return value.replace(/[&<>"']/g, char => entities[char] || char);
+    };
     const ticketRows = input.tickets.map(ticket => `<li><strong>${escapeHtml(ticket.ticketType)}</strong> — ${escapeHtml(ticket.ticketCode)}</li>`).join('');
     const eventDate = input.startsAt.toISOString();
     if (provider === 'console') {
