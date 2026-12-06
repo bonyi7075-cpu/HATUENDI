@@ -169,3 +169,18 @@ The verification upload flow uses presigned PUT/GET URLs for a private S3-compat
 Configure `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_REGION`, `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_ACCESS_KEY`, `OBJECT_STORAGE_SECRET_KEY` and optionally `OBJECT_STORAGE_SESSION_TOKEN`. Configure `DOCUMENT_SCANNER_WEBHOOK_SECRET` with a high-entropy secret of at least 32 characters. Configure the bucket CORS policy to allow PUT from the exact web origin and the required Content-Type header; keep bucket public access blocked.
 
 **Important:** the API provides the authenticated callback contract but does not include or deploy a malware-scanning worker. A trusted scanner (for example, a separately operated ClamAV/GuardDuty-backed worker) must inspect every uploaded object and call the callback only after scanning all files. Until that worker and its alerting/retry path are deployed, submissions remain PENDING_SCAN and administrators cannot approve them. Configure lifecycle deletion for abandoned uploads and quarantined infected files under the applicable retention policy.
+
+### ClamAV scanner worker
+
+A polling scanner worker is included under `apps/scanner`. It claims pending verification submissions through the authenticated internal manifest endpoint, downloads each document using a short-lived private URL, scans bytes through ClamAV's INSTREAM protocol and reports CLEAN only when every file is clean. Infected submissions are marked INFECTED; transient scanner/network errors leave the lease to expire so the item can be retried.
+
+For local/staging setup:
+
+1. Copy `apps/scanner/.env.example` to `apps/scanner/.env`.
+2. Set `API_BASE_URL` to an API address reachable from Docker and set the same 32+ character `DOCUMENT_SCANNER_WEBHOOK_SECRET` configured on the API.
+3. Start with `docker compose -f apps/scanner/docker-compose.yml up -d --build`.
+4. Confirm the ClamAV health check passes and scanner logs show polling activity.
+5. Upload a harmless test PDF and verify it transitions from PENDING_SCAN to CLEAN. Use the official EICAR test file only in an isolated test environment to validate quarantine; never use real malware.
+6. Confirm the admin console exposes signed document links only for CLEAN submissions.
+
+The worker uses a 30-minute scan lease and retries after lease expiry on failure. Run at least one scanner replica, monitor its logs/health, keep ClamAV signatures current, and alert on aged PENDING_SCAN records. The scanner is a separate service and is not started automatically with the API.
