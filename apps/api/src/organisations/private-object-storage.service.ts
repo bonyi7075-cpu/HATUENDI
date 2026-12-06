@@ -1,6 +1,6 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 
 @Injectable()
 export class PrivateObjectStorageService {
@@ -69,7 +69,7 @@ export class PrivateObjectStorageService {
   private encode(value: string) {
     return encodeURIComponent(value).replace(/[!'()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
   }
-  private sha256(value: string) { return createHmac('sha256', '').update(value).digest('hex'); }
+  private sha256(value: string) { return createHash('sha256').update(value).digest('hex'); }
   private hmac(key: string | Buffer, value: string, encoding?: 'hex') {
     const digest = createHmac('sha256', key).update(value).digest();
     return encoding === 'hex' ? digest.toString('hex') : digest;
