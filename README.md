@@ -85,6 +85,10 @@ GitHub Actions validates:
 - API: Prisma schema, Prisma client generation, TypeScript type-check, unit tests and NestJS build.
 - Web: frontend TypeScript lint and Vite production build.
 
+## Production launch gates
+
+See [the production go-live checklist](docs/GO_LIVE_CHECKLIST.md) for the external credentials, cloud resources, security controls and operational sign-offs required before launch.
+
 ## Delivery and release status
 
 Implementation is organised as stacked draft pull requests. Review and merge them in dependency order; do not merge a child branch before its parent. Current draft PRs:
