@@ -25,7 +25,7 @@ import { PrismaModule } from './prisma/prisma.module';
         PESAPAL_IPN_ID: Joi.string().guid().when('NODE_ENV', { is: 'production', then: Joi.required(), otherwise: Joi.optional() }),
         PUBLIC_API_URL: Joi.string().uri().when('NODE_ENV', { is: 'production', then: Joi.required(), otherwise: Joi.optional() }),
         TICKET_QR_SECRET: Joi.string().min(32).when('NODE_ENV', { is: 'production', then: Joi.required(), otherwise: Joi.string().min(32).default('local-only-change-this-ticket-qr-secret') }),
-        OBJECT_STORAGE_ENDPOINT: Joi.string().uri({ scheme: ['https'] }).when('NODE_ENV', { is: 'production', then: Joi.required(), otherwise: Joi.optional() }),
+        OBJECT_STORAGE_ENDPOINT: Joi.when('NODE_ENV', { is: 'production', then: Joi.string().uri({ scheme: ['https'] }).required(), otherwise: Joi.string().uri().optional() }),
         OBJECT_STORAGE_REGION: Joi.string().when('NODE_ENV', { is: 'production', then: Joi.required(), otherwise: Joi.optional() }),
         OBJECT_STORAGE_BUCKET: Joi.string().when('NODE_ENV', { is: 'production', then: Joi.required(), otherwise: Joi.optional() }),
         OBJECT_STORAGE_ACCESS_KEY: Joi.string().when('NODE_ENV', { is: 'production', then: Joi.required(), otherwise: Joi.optional() }),
