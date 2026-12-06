@@ -54,7 +54,7 @@ Do not use prisma db push for shared or production environments.
 
 ## Security notes
 
-- Store refresh tokens in secure client-side storage; browser production clients should use HttpOnly, Secure, SameSite cookies.
+- Browser clients should use the `/auth/web/*` endpoints, which keep rotating refresh tokens in HttpOnly, SameSite=Lax cookies (Secure in staging/production) and return only short-lived access tokens to JavaScript. Native clients may use the explicit token-pair endpoints.
 - Add rate limiting and abuse controls before public launch.
 - Configure a strong random JWT_ACCESS_SECRET through the deployment secret manager.
 - Do not use the local Compose password in production.
@@ -111,3 +111,14 @@ Configure `PESAPAL_ENV`, `PESAPAL_CONSUMER_KEY`, `PESAPAL_CONSUMER_SECRET`, `PES
 The IPN and browser callback are treated only as notifications. HATUENDI queries Pesapal's transaction-status endpoint and checks merchant reference, amount and currency before issuing tickets. A late payment for an expired reservation is moved to `REFUND_PENDING` and does not issue tickets. Payment reversals invalidate tickets. A scheduled worker in the API expires reservations; production deployments must keep at least one worker instance running and monitor failed expiry jobs.
 
 QR tokens are HMAC-signed and are not stored in plaintext. Keep `TICKET_QR_SECRET` stable; rotating it invalidates previously issued QR payloads unless a key-version migration is implemented. Do not put provider secrets or QR signing keys in client applications.
+
+## Browser customer experience
+
+The React application uses `VITE_API_BASE_URL` (the API origin plus `/api/v1`) to enable live event discovery, email verification, browser sign-in, ticket checkout and the customer ticket wallet. Configure `CORS_ORIGINS` to the exact deployed web origin(s) and `APP_BASE_URL` to the public website origin.
+
+Browser authentication uses:
+- POST `/api/v1/auth/web/login` — sign in and set a rotating HttpOnly refresh cookie.
+- POST `/api/v1/auth/web/refresh` — rotate the refresh cookie and return a short-lived access token.
+- POST `/api/v1/auth/web/logout` — revoke the refresh session and clear the cookie.
+
+The cookie is HttpOnly, SameSite=Lax and scoped to `/api/v1/auth/web`; it is Secure outside development/test. Browser refresh/logout requests validate the Origin against `CORS_ORIGINS`. The frontend keeps the access token in memory and refreshes after a page reload. Do not persist refresh tokens in localStorage or sessionStorage.
