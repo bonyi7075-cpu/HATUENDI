@@ -111,6 +111,7 @@ export const OrganiserPortal: React.FC = () => {
     const registration = form.get('registrationDocument');
     const supporting = form.getAll('supportingDocuments').filter((item): item is File => item instanceof File && item.size > 0);
     if (!(registration instanceof File) || registration.size < 1) { setError('Choose the organisation registration document.'); return; }
+    if (supporting.length > 10) { setError('You can upload at most 10 supporting documents.'); return; }
     const allFiles = [registration, ...supporting];
     if (allFiles.some(file => file.size > 10 * 1024 * 1024)) { setError('Each document must be 10 MB or smaller.'); return; }
     setBusy(true); setError(''); setNotice('');
