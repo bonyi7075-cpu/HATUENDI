@@ -89,7 +89,8 @@ export const OrganiserPortal: React.FC = () => {
 
   const createOrganisation = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setBusy(true); setError(''); setNotice('');
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     try {
       const org = await api<Organisation>('/organisations', { method: 'POST', body: JSON.stringify({
         legalName: form.get('legalName'), displayName: form.get('displayName'),
@@ -104,7 +105,8 @@ export const OrganiserPortal: React.FC = () => {
   const createEvent = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault(); if (!organisationId) return;
     setBusy(true); setError(''); setNotice('');
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     const artists = String(form.get('artists') || '').split(',').map(name => name.trim()).filter(Boolean).map(name => ({ name }));
     try {
       await api(`/organisations/${organisationId}/events`, { method: 'POST', body: JSON.stringify({
@@ -116,7 +118,7 @@ export const OrganiserPortal: React.FC = () => {
         ticketTypes: [{ name: form.get('ticketName'), priceMinor: Math.round(Number(form.get('price')) * 100), quantity: Number(form.get('quantity')), maxPerOrder: Number(form.get('maxPerOrder')) || 10 }],
       }) }, token);
       await loadOrgData(token, organisationId); setNotice('Event draft created. Review the details and submit it for HATUENDI approval.');
-      event.currentTarget.reset();
+      formElement.reset();
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to create event.'); }
     finally { setBusy(false); }
   };
@@ -130,7 +132,8 @@ export const OrganiserPortal: React.FC = () => {
 
   const createTask = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault(); if (!selectedEvent) return;
-    const form = new FormData(event.currentTarget); setBusy(true); setError('');
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement); setBusy(true); setError('');
     try {
       await api(`/events/${selectedEvent}/readiness`, { method: 'POST', body: JSON.stringify({ category: form.get('category'), title: form.get('title'), description: form.get('description'), isRequired: true }) }, token);
       const list = await api<Task[]>(`/events/${selectedEvent}/readiness`, {}, token); setTasks(list); setNotice('Readiness task added.');
