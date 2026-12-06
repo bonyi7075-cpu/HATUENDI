@@ -15,6 +15,10 @@ export class PrivateObjectStorageService {
     return { downloadUrl: this.presign('GET', key, 300), expiresInSeconds: 300 };
   }
 
+  createScannerReadUrl(key: string) {
+    return { downloadUrl: this.presign('GET', key, 1800), expiresInSeconds: 1800 };
+  }
+
   async headObject(key: string): Promise<{ sizeBytes: number; contentType: string }> {
     const url = this.presign('HEAD', key, 60);
     const response = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(10000) });
