@@ -253,6 +253,7 @@ model TicketCategory {
   isActive          Boolean  @default(true)
   event             Event    @relation(fields: [eventId], references: [id], onDelete: Restrict)
   orderItems        TicketOrderItem[]
+  tickets           Ticket[]
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
   @@unique([eventId, name])
@@ -299,12 +300,14 @@ model TicketOrderItem {
 model Ticket {
   id           String       @id @default(cuid()) @db.VarChar(30)
   orderId      String       @db.VarChar(30)
+  categoryId   String       @db.VarChar(30)
   ticketCode   String       @unique @db.VarChar(40)
   qrTokenHash  String       @unique @db.VarChar(64)
   attendeeName String       @db.VarChar(200)
   status       TicketStatus @default(ISSUED)
   checkedInAt  DateTime?
   order        TicketOrder  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  category     TicketCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   createdAt    DateTime     @default(now())
   @@index([orderId, status])
   @@map("tickets")
