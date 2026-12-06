@@ -1,3 +1,4 @@
+import { ServiceUnavailableException } from '@nestjs/common';
 import { HealthController } from './health.controller';
 
 describe('HealthController', () => {
@@ -28,12 +29,12 @@ describe('HealthController', () => {
 
   it('fails readiness when PostgreSQL is unavailable', async () => {
     prisma.$queryRawUnsafe.mockRejectedValueOnce(new Error('connection refused'));
-    await expect(controller.getReadiness()).rejects.toMatchObject({
-      status: 503,
-      response: {
-        status: 'not_ready',
-        dependencies: { database: 'unavailable' },
-      },
+    const error = await controller.getReadiness().catch((value: unknown) => value);
+    expect(error).toBeInstanceOf(ServiceUnavailableException);
+    expect((error as ServiceUnavailableException).getStatus()).toBe(503);
+    expect((error as ServiceUnavailableException).getResponse()).toEqual({
+      status: 'not_ready',
+      dependencies: { database: 'unavailable' },
     });
   });
 });

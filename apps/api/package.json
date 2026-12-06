@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "jest --runInBand",
     "prisma:generate": "prisma generate",
+    "prisma:validate": "prisma validate",
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy",
     "prisma:studio": "prisma studio"
@@ -48,7 +49,7 @@
     "moduleFileExtensions": ["js", "json", "ts"],
     "rootDir": "src",
     "testRegex": ".*\\.spec\\.ts$",
-    "transform": {"^.+\\.(t|j)s$": ["ts-jest", {"tsconfig": "../tsconfig.json"}]},
+    "transform": {"^.+\\.(t|j)s$": ["ts-jest", {"tsconfig": "./tsconfig.json"}]},
     "testEnvironment": "node"
   }
 }
