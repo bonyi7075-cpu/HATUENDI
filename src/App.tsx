@@ -11,8 +11,12 @@ import { Partners } from './components/Partners';
 import { Contact } from './components/Contact';
 import { Footer } from './components/Footer';
 import { Ambient, Reveal } from './site/effects';
+import { Account, VerifyEmail } from './components/Account';
 
 export default function App() {
+  const path = window.location.pathname;
+  if (path === '/verify-email') return <VerifyEmail />;
+  if (path === '/account' || path === '/checkout/result') return <Account />;
   return (
     <>
       <Ambient />
