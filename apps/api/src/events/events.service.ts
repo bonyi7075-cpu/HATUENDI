@@ -43,7 +43,7 @@ export class EventsService {
 
   async submit(userId:string,eventId:string) {
     const event=await this.getMine(userId,eventId);
-    if (![EventStatus.DRAFT,EventStatus.REJECTED].includes(event.status)) throw new ConflictException('Only draft or rejected events can be submitted.');
+    if (event.status !== EventStatus.DRAFT && event.status !== EventStatus.REJECTED) throw new ConflictException('Only draft or rejected events can be submitted.');
     const changed=await this.prisma.event.updateMany({where:{id:eventId,status:event.status},data:{status:EventStatus.PENDING_APPROVAL,submittedAt:new Date(),reviewNotes:null}});
     if(changed.count!==1) throw new ConflictException('Event state changed; reload and retry.');
     await this.audit(userId,'EVENT_SUBMITTED_FOR_APPROVAL',eventId,{});
@@ -81,7 +81,7 @@ export class EventsService {
 
   private async requireEventRole(userId:string,organisationId:string) {
     const m=await this.prisma.membership.findFirst({where:{userId,organisationId,isActive:true}});
-    if(!m || ![MembershipRole.OWNER,MembershipRole.ADMIN,MembershipRole.EVENT_MANAGER].includes(m.role)) throw new ForbiddenException('Active event-manager membership required.');
+    if(!m || (m.role !== MembershipRole.OWNER && m.role !== MembershipRole.ADMIN && m.role !== MembershipRole.EVENT_MANAGER)) throw new ForbiddenException('Active event-manager membership required.');
     return m;
   }
   private validateDates(start:Date,end:Date) {
