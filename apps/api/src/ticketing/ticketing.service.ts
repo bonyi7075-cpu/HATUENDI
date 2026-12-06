@@ -11,7 +11,7 @@ export class TicketingService {
  async createCategory(userId:string,eventId:string,dto:CreateTicketCategoryDto){
   const event=await this.prisma.event.findUnique({where:{id:eventId}});
   if(!event) throw new NotFoundException('Event not found.');
-  if(![EventStatus.DRAFT,EventStatus.APPROVED].includes(event.status)) throw new ConflictException('Ticket categories can only be configured before publication.');
+  if(event.status!==EventStatus.DRAFT&&event.status!==EventStatus.APPROVED) throw new ConflictException('Ticket categories can only be configured before publication.');
   await this.requireManager(userId,event.organisationId);
   if(dto.salesStartAt&&dto.salesEndAt&&new Date(dto.salesEndAt)<=new Date(dto.salesStartAt)) throw new ConflictException('Ticket sales end must be after sales start.');
   return this.prisma.ticketCategory.create({data:{eventId,name:dto.name.trim(),description:dto.description?.trim(),priceMinor:dto.priceMinor,currency:event.currency,totalQuantity:dto.quantity,availableQuantity:dto.quantity,maxPerOrder:dto.maxPerOrder||10,salesStartAt:dto.salesStartAt?new Date(dto.salesStartAt):null,salesEndAt:dto.salesEndAt?new Date(dto.salesEndAt):null}});
@@ -35,7 +35,7 @@ export class TicketingService {
    const stock=await tx.ticketCategory.updateMany({where:{id:category.id,isActive:true,availableQuantity:{gte:dto.quantity}},data:{availableQuantity:{decrement:dto.quantity}}});
    if(stock.count!==1) throw new ConflictException('Insufficient ticket inventory.');
    const total=category.priceMinor*dto.quantity;
-   const order=await tx.ticketOrder.create({data:{reference,userId,buyerEmail:dto.buyerEmail.toLowerCase(),buyerPhone:dto.buyerPhone,currency:category.currency,totalMinor:total,expiresAt,items:{create:{categoryId:category.id,quantity:dto.quantity,unitPriceMinor:category.priceMinor,lineTotalMinor:total}}}});
+   const order=await tx.ticketOrder.create({data:{reference,userId,buyerEmail:dto.buyerEmail.toLowerCase(),attendeeName:dto.attendeeName,buyerPhone:dto.buyerPhone,currency:category.currency,totalMinor:total,expiresAt,items:{create:{categoryId:category.id,quantity:dto.quantity,unitPriceMinor:category.priceMinor,lineTotalMinor:total}}}});
    return {orderReference:order.reference,status:order.status,totalMinor:order.totalMinor,currency:order.currency,expiresAt:order.expiresAt,paymentRequired:true};
   });
  }

@@ -96,3 +96,12 @@ Event dates are stored as UTC instants; the timezone field preserves the organis
 - GET `/api/v1/ticket-orders/:reference` — retrieve the caller's order.
 
 Prices are stored in minor currency units (KES cents are not used for whole-KES pricing in the checkout adapter; configure the payment adapter's currency exponent explicitly; USD uses cents). The order reservation endpoint decrements inventory atomically and expired pending orders are released when inventory is next requested. A scheduled expiry worker, payment initiation/webhooks, ticket issuance and QR admission are subsequent milestones; an order reservation is not a paid ticket.
+
+## Payments (Flutterwave)
+
+Configure `FLW_SECRET_KEY`, `FLW_WEBHOOK_SECRET_HASH` and `FLW_REDIRECT_URL` in the deployment secret store. Register `POST /api/v1/webhooks/flutterwave` in the Flutterwave dashboard and use a high-entropy webhook secret hash. Never expose the secret key to the browser.
+
+- POST `/api/v1/ticket-orders/:reference/payments` — create a hosted Flutterwave checkout link for the buyer.
+- POST `/api/v1/webhooks/flutterwave` — validate the webhook secret, then independently verify the transaction with Flutterwave before marking an order paid.
+
+The integration uses card and M-Pesa options for KES and card for USD. It applies a 10% platform commission through Flutterwave split-payment transaction charges. Each organisation must have a Flutterwave subaccount ID configured in `paymentSubaccountId` before checkout is enabled. This field must only be populated after payout-account verification and provider onboarding. Successful verified payments issue opaque ticket codes; late payments are marked `REFUND_REQUIRED` rather than issuing tickets. Refund execution, payouts, settlement reconciliation and dispute handling still require dedicated workflows and operational controls.
