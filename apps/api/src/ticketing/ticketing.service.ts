@@ -32,7 +32,7 @@ export class TicketingService {
   const reference='HT'+randomBytes(8).toString('hex').toUpperCase();
   const expiresAt=new Date(Date.now()+15*60*1000);
   return this.prisma.$transaction(async tx=>{
-   const stock=await tx.ticketCategory.updateMany({where:{id:category.id,isActive:true,availableQuantity:{gte:dto.quantity}},data:{availableQuantity:{decrement:dto.quantity}});
+   const stock=await tx.ticketCategory.updateMany({where:{id:category.id,isActive:true,availableQuantity:{gte:dto.quantity}},data:{availableQuantity:{decrement:dto.quantity}}});
    if(stock.count!==1) throw new ConflictException('Insufficient ticket inventory.');
    const total=category.priceMinor*dto.quantity;
    const order=await tx.ticketOrder.create({data:{reference,userId,buyerEmail:dto.buyerEmail.toLowerCase(),buyerPhone:dto.buyerPhone,currency:category.currency,totalMinor:total,expiresAt,items:{create:{categoryId:category.id,quantity:dto.quantity,unitPriceMinor:category.priceMinor,lineTotalMinor:total}}}});
@@ -59,6 +59,6 @@ export class TicketingService {
  }
  private async requireManager(userId:string,organisationId:string){
   const m=await this.prisma.membership.findFirst({where:{userId,organisationId,isActive:true}});
-  if(!m||![MembershipRole.OWNER,MembershipRole.ADMIN,MembershipRole.EVENT_MANAGER].includes(m.role)) throw new ForbiddenException('Event-manager membership required.');
+  if(!m||(m.role!==MembershipRole.OWNER&&m.role!==MembershipRole.ADMIN&&m.role!==MembershipRole.EVENT_MANAGER)) throw new ForbiddenException('Event-manager membership required.');
  }
 }
