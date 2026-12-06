@@ -67,24 +67,35 @@ export class PaymentsService {
   }
   const paidBeforeExpiry=payment.order.status===TicketOrderStatus.PENDING_PAYMENT&&payment.order.expiresAt>new Date();
   return this.prisma.$transaction(async db=>{
-   const p=await db.payment.update({where:{id:payment.id},data:{status:paidBeforeExpiry?PaymentStatus.SUCCESSFUL:PaymentStatus.REFUND_REQUIRED,providerTransactionId:String(providerId),verifiedAt:new Date(),rawProviderStatus:tx.status}});
-   if(!paidBeforeExpiry){
-    await db.auditEvent.create({data:{actorUserId:null,action:'PAYMENT_RECEIVED_AFTER_ORDER_EXPIRY',entityType:'Payment',entityId:payment.id,metadata:{txRef:payment.txRef,orderId:payment.orderId}}});
-    return {status:p.status};
+   const claimed=await db.payment.updateMany({where:{id:payment.id,status:PaymentStatus.INITIATED},data:{status:paidBeforeExpiry?PaymentStatus.SUCCESSFUL:PaymentStatus.REFUND_REQUIRED,providerTransactionId:String(providerId),verifiedAt:new Date(),rawProviderStatus:tx.status}});
+   if(claimed.count!==1){
+    const current=await db.payment.findUnique({where:{id:payment.id},select:{status:true}});
+    return {status:current?.status||PaymentStatus.FAILED};
    }
-   const orderUpdate=await db.ticketOrder.updateMany({where:{id:payment.orderId,status:TicketOrderStatus.PENDING_PAYMENT,expiresAt:{gt:new Date()}},data:{status:TicketOrderStatus.PAID,paidAt:new Date()}});
-   if(orderUpdate.count!==1){
-    await db.payment.update({where:{id:payment.id},data:{status:PaymentStatus.REFUND_REQUIRED}});
-    return {status:PaymentStatus.REFUND_REQUIRED};
-   }
-   for(const item of payment.order.items){
-    for(let i=0;i<item.quantity;i++){
-     const code=randomBytes(20).toString('hex').toUpperCase();
-     await db.ticket.create({data:{orderId:payment.orderId,categoryId:item.categoryId,ticketCode:code,qrTokenHash:createHash('sha256').update(code).digest('hex'),attendeeName:payment.order.attendeeName}});
+   let finalStatus:PaymentStatus=paidBeforeExpiry?PaymentStatus.SUCCESSFUL:PaymentStatus.REFUND_REQUIRED;
+   if(paidBeforeExpiry){
+    const orderUpdate=await db.ticketOrder.updateMany({where:{id:payment.orderId,status:TicketOrderStatus.PENDING_PAYMENT,expiresAt:{gt:new Date()}},data:{status:TicketOrderStatus.PAID,paidAt:new Date()}});
+    if(orderUpdate.count!==1){
+     finalStatus=PaymentStatus.REFUND_REQUIRED;
+     await db.payment.update({where:{id:payment.id},data:{status:finalStatus}});
     }
    }
-   await db.auditEvent.create({data:{actorUserId:payment.userId,action:'TICKET_ORDER_PAID',entityType:'TicketOrder',entityId:payment.orderId,metadata:{txRef:payment.txRef,providerTransactionId:String(providerId),platformFeeMinor:payment.platformFeeMinor,organiserNetMinor:payment.organiserNetMinor}}});
-   return {status:PaymentStatus.SUCCESSFUL};
+   const entries=finalStatus===PaymentStatus.SUCCESSFUL
+    ? [{account:'PSP_CLEARING' as const,side:'DEBIT' as const,amountMinor:payment.amountMinor},{account:'ORGANISER_PAYABLE' as const,side:'CREDIT' as const,amountMinor:payment.organiserNetMinor},{account:'PLATFORM_COMMISSION_REVENUE' as const,side:'CREDIT' as const,amountMinor:payment.platformFeeMinor}]
+    : [{account:'PSP_CLEARING' as const,side:'DEBIT' as const,amountMinor:payment.amountMinor},{account:'CUSTOMER_REFUND_PAYABLE' as const,side:'CREDIT' as const,amountMinor:payment.amountMinor}];
+   await db.ledgerTransaction.create({data:{reference:`PAYMENT:${payment.txRef}`,paymentId:payment.id,orderId:payment.orderId,currency:payment.currency,amountMinor:payment.amountMinor,description:finalStatus===PaymentStatus.SUCCESSFUL?'Ticket sale and platform commission':'Captured payment awaiting customer refund',entries:{create:entries.map(entry=>({...entry,currency:payment.currency}))}}});
+   if(finalStatus===PaymentStatus.SUCCESSFUL){
+    for(const item of payment.order.items){
+     for(let i=0;i<item.quantity;i++){
+      const code=randomBytes(20).toString('hex').toUpperCase();
+      await db.ticket.create({data:{orderId:payment.orderId,categoryId:item.categoryId,ticketCode:code,qrTokenHash:createHash('sha256').update(code).digest('hex'),attendeeName:payment.order.attendeeName}});
+     }
+    }
+    await db.auditEvent.create({data:{actorUserId:payment.userId,action:'TICKET_ORDER_PAID',entityType:'TicketOrder',entityId:payment.orderId,metadata:{txRef:payment.txRef,providerTransactionId:String(providerId),platformFeeMinor:payment.platformFeeMinor,organiserNetMinor:payment.organiserNetMinor}}});
+   } else {
+    await db.auditEvent.create({data:{actorUserId:null,action:'PAYMENT_REQUIRES_REFUND',entityType:'Payment',entityId:payment.id,metadata:{txRef:payment.txRef,orderId:payment.orderId}}});
+   }
+   return {status:finalStatus};
   });
  }
 
