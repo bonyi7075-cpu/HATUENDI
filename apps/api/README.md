@@ -70,6 +70,7 @@ All endpoints require a verified, active user access token in the `Authorization
 - POST `/api/v1/organisations/:organisationId/verification` — submit verification document storage keys (OWNER or ADMIN only).
 - GET `/api/v1/admin/organisation-verifications/pending` — platform-admin queue.
 - POST `/api/v1/admin/organisation-verifications/:verificationId/review` — approve or reject a pending submission.
+- POST `/api/v1/admin/organisation-verifications/:organisationId/payment-subaccount` — attach a Flutterwave subaccount ID after off-platform payout-account KYC and verification.
 
 Platform administration is restricted by the server-side `HATUENDI_ADMIN_USER_IDS` comma-separated allowlist. Populate it with trusted, verified operator user IDs in the deployment secret/configuration store; do not expose it to clients. The organisation verification API accepts private object-storage keys, not public URLs. A private upload service, malware scanning, retention policy and signed-download workflow must be configured before accepting real identity documents. Do not store identity documents in a public bucket.
 
