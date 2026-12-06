@@ -7,6 +7,7 @@ const LINKS = [
   { href: '#about', label: 'The event' },
   { href: '#lineup', label: 'Line-up' },
   { href: '#tickets', label: 'Tickets' },
+  { href: '#ticket-store', label: 'Buy tickets' },
   { href: '#services', label: 'What we do' },
   { href: '#contact', label: 'Contact' },
 ];
@@ -23,7 +24,7 @@ export const Nav: React.FC = () => {
           {LINKS.map((l) => (
             <a key={l.href} href={l.href} className="transition-colors hover:text-ink">{l.label}</a>
           ))}
-          {API_BASE && <a href="/account" className="text-sm transition-colors hover:text-ink">My account</a>}
+          {API_BASE && <a href="#ticket-store" className="text-sm transition-colors hover:text-ink">My account</a>}
           <a href={TICKETS_HREF} data-magnetic className="rounded-full bg-accent px-5 py-2 font-semibold text-on-accent transition-colors hover:bg-accent-hover">
             Get tickets
           </a>
@@ -43,7 +44,7 @@ export const Nav: React.FC = () => {
           {LINKS.map((l) => (
             <a key={l.href} href={l.href} onClick={() => setOpen(false)} className="rounded-md py-3 text-ink">{l.label}</a>
           ))}
-          {API_BASE && <a href="/account" onClick={() => setOpen(false)} className="rounded-md py-3 text-ink">My account</a>}
+          {API_BASE && <a href="#ticket-store" onClick={() => setOpen(false)} className="rounded-md py-3 text-ink">My account</a>}
           <a href={TICKETS_HREF} onClick={() => setOpen(false)} className="mt-2 rounded-full bg-accent py-3 text-center font-semibold text-on-accent">Get tickets</a>
         </nav>
       )}
