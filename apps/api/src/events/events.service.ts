@@ -89,7 +89,7 @@ export class EventsService {
   }
 
   async listPending() {
-    return this.prisma.event.findMany({ where: { status: EventStatus.SUBMITTED }, include: eventInclude, orderBy: { submittedAt: 'asc' } });
+    return this.prisma.event.findMany({ where: { status: { in: [EventStatus.SUBMITTED, EventStatus.APPROVED] } }, include: eventInclude, orderBy: { submittedAt: 'asc' } });
   }
 
   async review(reviewerId: string, eventId: string, dto: ReviewEventDto) {
