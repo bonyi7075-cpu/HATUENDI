@@ -90,18 +90,24 @@ export class OrganisationsService {
     }
     const pending = await this.prisma.organisationVerification.findFirst({
       where: { organisationId, status: VerificationStatus.PENDING },
+      orderBy: { submittedAt: 'desc' },
     });
-    if (pending) throw new ConflictException('A verification submission is already awaiting review.');
+    if (pending && pending.documentScanStatus !== DocumentScanStatus.INFECTED) {
+      throw new ConflictException('A verification submission is already awaiting malware scan or administrator review.');
+    }
 
     return this.prisma.$transaction(async (tx) => {
-      const submission = await tx.organisationVerification.create({
-        data: {
-          organisationId, submittedByUserId: userId,
-          registrationDocument: dto.registrationDocumentKey,
-          supportingDocuments: dto.supportingDocumentKeys || [],
-          documentScanStatus: DocumentScanStatus.PENDING_SCAN,
-        },
-      });
+      const data = {
+        submittedByUserId: userId,
+        registrationDocument: dto.registrationDocumentKey,
+        supportingDocuments: dto.supportingDocumentKeys || [],
+        documentScanStatus: DocumentScanStatus.PENDING_SCAN,
+        submittedAt: new Date(),
+        reviewNotes: null,
+      };
+      const submission = pending
+        ? await tx.organisationVerification.update({ where: { id: pending.id }, data })
+        : await tx.organisationVerification.create({ data: { ...data, organisationId } });
       await tx.organisation.update({
         where: { id: organisationId },
         data: { status: OrganisationStatus.PENDING_VERIFICATION },
@@ -109,7 +115,7 @@ export class OrganisationsService {
       await tx.auditEvent.create({
         data: { actorUserId: userId, action: 'ORGANISATION_VERIFICATION_SUBMITTED', entityType: 'OrganisationVerification', entityId: submission.id },
       });
-      return { id: submission.id, status: submission.status, submittedAt: submission.submittedAt };
+      return { id: submission.id, status: submission.status, documentScanStatus: submission.documentScanStatus, submittedAt: submission.submittedAt };
     });
   }
 
