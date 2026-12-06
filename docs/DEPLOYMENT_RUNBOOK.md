@@ -36,6 +36,11 @@ Set values in the deployment secret/configuration store:
 | `PESAPAL_IPN_ID` | IPN ID registered for the exact production callback URL |
 | `PUBLIC_API_URL` | Public HTTPS API origin |
 | `TICKET_QR_SECRET` | Stable high-entropy secret, minimum 32 characters |
+| `OBJECT_STORAGE_ENDPOINT` | Private S3-compatible endpoint |
+| `OBJECT_STORAGE_REGION` | Storage signing region |
+| `OBJECT_STORAGE_BUCKET` | Private bucket name |
+| `OBJECT_STORAGE_ACCESS_KEY` / `OBJECT_STORAGE_SECRET_KEY` | Storage credentials |
+| `DOCUMENT_SCANNER_WEBHOOK_SECRET` | Shared secret for trusted malware-scanner callback, minimum 32 characters |
 
 Set `VITE_API_BASE_URL` at frontend build time to the public API origin plus `/api/v1`. It is a public URL, not a secret. Never put payment credentials, signing secrets or admin allowlists in a `VITE_*` variable.
 
@@ -43,7 +48,7 @@ Set `VITE_API_BASE_URL` at frontend build time to the public API origin plus `/a
 
 1. Create separate development, staging and production cloud accounts/projects.
 2. Create the RDS PostgreSQL instance in private subnets; enable encryption, backups and deletion protection.
-3. Provision the private document bucket with public access blocked. Do not accept real identity documents until the private upload, malware scan, retention and signed-download workflow is implemented.
+3. Provision the private document bucket with public access blocked, versioning, lifecycle policies and CORS restricted to the web origin. Deploy a malware-scanning worker that scans every uploaded document and calls the authenticated HATUENDI scan-result callback. Do not approve real identity documents until this worker, retries and alerts are live.
 4. Build and publish a versioned API container image from a reviewed commit.
 5. Configure API secrets and environment variables.
 6. Run `npm run prisma:migrate:deploy` as a one-off release job before rolling out API tasks.
