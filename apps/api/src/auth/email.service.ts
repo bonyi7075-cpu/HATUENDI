@@ -9,7 +9,7 @@ export class EmailService {
 
   async sendVerificationEmail(email: string, token: string): Promise<void> {
     const provider = this.config.get<string>('EMAIL_PROVIDER', 'console');
-    const baseUrl = this.config.get<string>('APP_BASE_URL', 'http://localhost:5173');
+    const baseUrl = this.config.get<string>('APP_BASE_URL', 'http://localhost:3000');
     const verificationUrl = new URL('/verify-email', baseUrl);
     verificationUrl.searchParams.set('token', token);
 
@@ -53,7 +53,7 @@ export class EmailService {
     tickets: { ticketCode: string; ticketType: string }[];
   }): Promise<void> {
     const provider = this.config.get<string>('EMAIL_PROVIDER', 'console');
-    const baseUrl = this.config.get<string>('APP_BASE_URL', 'http://localhost:5173');
+    const baseUrl = this.config.get<string>('APP_BASE_URL', 'http://localhost:3000');
     const walletUrl = new URL('/account', baseUrl).toString();
     const escapeHtml = (value: string) => {
       const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
