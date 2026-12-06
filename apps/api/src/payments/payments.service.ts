@@ -196,7 +196,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
   private async markPaid(paymentId: string, confirmationCode?: string, paymentMethod?: string, providerStatus?: string) {
     await this.prisma.$transaction(async tx => {
-      const payment = await tx.payment.findUnique({ where: { id: paymentId }, include: { order: { include: { items: true } } } });
+      const payment = await tx.payment.findUnique({ where: { id: paymentId }, include: { order: { include: { items: true, event: true } } } });
       if (!payment) throw new NotFoundException('Payment not found.');
       const claimed = await tx.payment.updateMany({
         where: { id: paymentId, OR: [ { status: { in: [PaymentStatus.INITIATED, PaymentStatus.PENDING] } }, { status: PaymentStatus.FAILED, providerStatus: 'ORDER_EXPIRED' } ] },
