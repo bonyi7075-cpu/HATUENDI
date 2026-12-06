@@ -182,9 +182,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     const ticket = await this.prisma.ticket.findUnique({ where: { id }, include: { event: true } });
     if (!ticket || ticket.eventId !== eventId) throw new NotFoundException('Ticket is not valid for this event.');
     const membership = await this.prisma.membership.findFirst({
-      where: { userId, organisationId: ticket.event.organisationId, isActive: true, role: { in: ['OWNER', 'ADMIN', 'GATE_STAFF'] } },
+      where: { userId, organisationId: ticket.event.organisationId, isActive: true, role: { in: ['OWNER', 'ADMIN'] } },
     });
-    if (!membership) throw new ForbiddenException('Gate staff access required.');
+    const gateAssignment = await this.prisma.eventStaffAssignment.findFirst({
+      where: { eventId, userId, role: 'GATE_STAFF', status: 'ACTIVE' },
+    });
+    if (!membership && !gateAssignment) throw new ForbiddenException('Assigned gate staff access required.');
     const result = await this.prisma.ticket.updateMany({
       where: { id, eventId, status: TicketStatus.VALID },
       data: { status: TicketStatus.USED, usedAt: new Date(), usedByUserId: userId },
