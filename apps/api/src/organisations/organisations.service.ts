@@ -139,6 +139,35 @@ export class OrganisationsService {
     };
   }
 
+  async claimPendingDocumentScans(batchSize = 10) {
+    const staleBefore = new Date(Date.now() - 10 * 60 * 1000);
+    const candidates = await this.prisma.organisationVerification.findMany({
+      where: {
+        status: VerificationStatus.PENDING,
+        documentScanStatus: DocumentScanStatus.PENDING_SCAN,
+        OR: [{ scanClaimedAt: null }, { scanClaimedAt: { lte: staleBefore } }],
+      },
+      orderBy: { submittedAt: 'asc' }, take: Math.min(Math.max(batchSize, 1), 25),
+    });
+    const claimed = [];
+    for (const submission of candidates) {
+      const lease = await this.prisma.organisationVerification.updateMany({
+        where: {
+          id: submission.id, status: VerificationStatus.PENDING,
+          documentScanStatus: DocumentScanStatus.PENDING_SCAN,
+          OR: [{ scanClaimedAt: null }, { scanClaimedAt: { lte: staleBefore } }],
+        },
+        data: { scanClaimedAt: new Date(), scanAttemptCount: { increment: 1 } },
+      });
+      if (lease.count !== 1) continue;
+      const supporting = Array.isArray(submission.supportingDocuments)
+        ? submission.supportingDocuments.filter((value): value is string => typeof value === 'string') : [];
+      const keys = [submission.registrationDocument, ...supporting].filter((key): key is string => !!key);
+      claimed.push({ verificationId: submission.id, documents: keys.map(key => ({ key, downloadUrl: this.storage.createReadUrl(key).downloadUrl })) });
+    }
+    return claimed;
+  }
+
   async setDocumentScanResult(verificationId: string, result: 'CLEAN' | 'INFECTED') {
     const submission = await this.prisma.organisationVerification.findUnique({ where: { id: verificationId } });
     if (!submission) throw new NotFoundException('Verification submission not found.');
@@ -147,7 +176,7 @@ export class OrganisationsService {
     if (submission.status !== VerificationStatus.PENDING || submission.documentScanStatus !== DocumentScanStatus.PENDING_SCAN) {
       throw new ConflictException('Only pending, unscanned verification submissions can receive a scan result.');
     }
-    await this.prisma.organisationVerification.update({ where: { id: verificationId }, data: { documentScanStatus: status } });
+    await this.prisma.organisationVerification.update({ where: { id: verificationId }, data: { documentScanStatus: status, scanClaimedAt: null } });
     await this.prisma.auditEvent.create({ data: {
       action: result === 'CLEAN' ? 'VERIFICATION_DOCUMENTS_SCANNED_CLEAN' : 'VERIFICATION_DOCUMENTS_QUARANTINED',
       entityType: 'OrganisationVerification', entityId: verificationId,
