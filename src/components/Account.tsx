@@ -150,7 +150,7 @@ export const Account: React.FC = () => {
           <label className="mt-5 block text-sm font-semibold text-ink">Email address<input name="email" type="email" required autoComplete="email" className={field} /></label>
           <label className="mt-5 block text-sm font-semibold text-ink">Password<input name="password" type="password" required minLength={mode === 'register' ? 12 : 1} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} className={field} /></label>
           <button disabled={busy} className={button + ' mt-7 w-full'}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
-          {mode === 'login' && <button type="button" disabled={busy} onClick={() => { const email = window.prompt('Enter your account email'); if (email) void resendVerification(email); }} className="mt-4 text-sm font-semibold text-accent-text">Resend verification email</button>}
+          {mode === 'login' && <div className="mt-4 flex flex-wrap gap-4"><button type="button" disabled={busy} onClick={() => { const email = window.prompt('Enter your account email'); if (email) void resendVerification(email); }} className="text-sm font-semibold text-accent-text">Resend verification email</button><button type="button" disabled={busy} onClick={async () => { const email = window.prompt('Enter your account email'); if (!email) return; setBusy(true); setError(''); setNotice(''); try { const result = await api<{ message: string }>('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }); setNotice(result.message); } catch (err) { setError(err instanceof Error ? err.message : 'Unable to request a password reset.'); } finally { setBusy(false); } }} className="text-sm font-semibold text-accent-text">Forgot password?</button></div>}
         </form>
       </div>
     ) : (
@@ -168,5 +168,39 @@ export const Account: React.FC = () => {
       </div>
     )}
     {order && <section className="mt-8 rounded-3xl bg-white p-7"><div className="flex items-center gap-3"><CheckCircle2 className="h-6 w-6 text-teal" /><h3 className="font-display text-xl font-bold text-ink">Order status: {order.status}</h3></div><p className="mt-2 text-sm text-muted">Reference {order.reference} · {money(order.totalMinor, order.currency)}</p><p className="mt-3 text-sm text-muted">Tickets appear in your wallet after the payment provider confirms the transaction.</p></section>}
+  </div></main>;
+};
+
+
+export const ResetPassword: React.FC = () => {
+  const [token] = useState(() => new URLSearchParams(window.location.search).get('token') || '');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [failed, setFailed] = useState(false);
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const password = String(form.get('password') || '');
+    const confirmation = String(form.get('confirmation') || '');
+    if (password !== confirmation) { setMessage('The passwords do not match.'); setFailed(true); return; }
+    setBusy(true); setMessage(''); setFailed(false);
+    try {
+      const result = await api<{ message: string }>('/auth/reset-password', {
+        method: 'POST', body: JSON.stringify({ token, newPassword: password }),
+      });
+      setMessage(result.message);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Unable to reset your password.');
+      setFailed(true);
+    } finally { setBusy(false); }
+  };
+  return <main className="min-h-screen bg-bg px-6 py-24"><div className="mx-auto max-w-lg rounded-3xl bg-white p-8 shadow-xl">
+    <h1 className="font-display text-3xl font-bold text-ink">Reset your password</h1>
+    {!token ? <p className="mt-4 text-sm text-red-700">This password reset link is incomplete. Request a new link from sign in.</p> : message ? <p role={failed ? 'alert' : 'status'} className="mt-4 text-sm text-muted">{message}</p> : <form onSubmit={submit} className="mt-6 space-y-5">
+      <label className="block text-sm font-semibold text-ink">New password<input name="password" type="password" minLength={12} maxLength={128} autoComplete="new-password" required className={field} /></label>
+      <label className="block text-sm font-semibold text-ink">Confirm new password<input name="confirmation" type="password" minLength={12} maxLength={128} autoComplete="new-password" required className={field} /></label>
+      <button disabled={busy} className={button + ' w-full'}>{busy ? 'Updating password…' : 'Update password'}</button>
+    </form>}
+    <a href="/account" className="mt-7 inline-block font-semibold text-accent-text">Return to sign in</a>
   </div></main>;
 };
