@@ -228,19 +228,25 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     await this.prisma.$transaction(async tx => {
       const payment = await tx.payment.findUnique({ where: { id: paymentId } });
       if (!payment) return;
+      const order = await tx.ticketOrder.findUnique({ where: { id: payment.orderId }, include: { items: true } });
+      if (!order) return;
       const changed = await tx.payment.updateMany({
         where: { id: paymentId, status: { in: [PaymentStatus.SUCCEEDED, PaymentStatus.PENDING, PaymentStatus.INITIATED] } },
         data: { status: PaymentStatus.REVERSED, providerStatus: reason },
       });
       if (changed.count !== 1) return;
-      await tx.ticketOrder.updateMany({
-        where: { id: payment.orderId, status: { in: [OrderStatus.PAID, OrderStatus.PENDING_PAYMENT] } },
-        data: { status: OrderStatus.REFUNDED },
-      });
-      await tx.ticket.updateMany({
-        where: { orderId: payment.orderId, status: TicketStatus.VALID },
-        data: { status: TicketStatus.REFUNDED },
-      });
+      if (order.status === OrderStatus.PENDING_PAYMENT) {
+        await tx.ticketOrder.updateMany({ where: { id: order.id, status: OrderStatus.PENDING_PAYMENT }, data: { status: OrderStatus.CANCELLED } });
+        for (const line of order.items) await tx.ticketType.update({
+          where: { id: line.ticketTypeId }, data: { soldQuantity: { decrement: line.quantity } },
+        });
+      } else if (order.status === OrderStatus.PAID) {
+        await tx.ticketOrder.updateMany({ where: { id: order.id, status: OrderStatus.PAID }, data: { status: OrderStatus.REFUNDED } });
+        await tx.ticket.updateMany({
+          where: { orderId: payment.orderId, status: TicketStatus.VALID },
+          data: { status: TicketStatus.REFUNDED },
+        });
+      }
       await tx.auditEvent.create({ data: { action: 'PAYMENT_REVERSED_TICKETS_INVALIDATED', entityType: 'TicketOrder', entityId: payment.orderId } });
     });
   }
