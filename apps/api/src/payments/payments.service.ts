@@ -174,6 +174,15 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     }));
   }
 
+  async listGateEvents(userId: string) {
+    const assignments = await this.prisma.eventStaffAssignment.findMany({
+      where: { userId, role: 'GATE_STAFF', status: 'ACTIVE' },
+      include: { event: { select: { id: true, title: true, slug: true, status: true, startsAt: true, endsAt: true, venue: { select: { name: true, city: true } } } } },
+      orderBy: { event: { startsAt: 'asc' } },
+    });
+    return assignments.map(assignment => assignment.event);
+  }
+
   async scanTicket(userId: string, eventId: string, token: string) {
     const secret = this.config.get<string>('TICKET_QR_SECRET');
     if (!secret || secret.length < 32) throw new ServiceUnavailableException('Ticket QR signing secret is not configured.');
