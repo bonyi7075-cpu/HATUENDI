@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Request } from 'express';
 
@@ -11,7 +11,7 @@ export class PlatformAdminGuard implements CanActivate {
     const configured = this.config.get<string>('HATUENDI_ADMIN_USER_IDS', '');
     const adminIds = new Set(configured.split(',').map((id) => id.trim()).filter(Boolean));
     if (!request.user?.sub || !adminIds.has(request.user.sub)) {
-      throw new UnauthorizedException('Platform administrator access required.');
+      throw new ForbiddenException('Platform administrator access required.');
     }
     return true;
   }
