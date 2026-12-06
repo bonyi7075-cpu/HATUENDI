@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { EventStatus, OrderStatus, PaymentStatus, RefundStatus, TicketStatus } from '@prisma/client';
@@ -6,11 +6,13 @@ import { PrismaService } from '../prisma/prisma.service';
 import { PesapalClient } from './pesapal.client';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { LedgerService } from '../finance/ledger.service';
+import { EmailService } from '../auth/email.service';
 
 @Injectable()
 export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   private cleanupTimer?: NodeJS.Timeout;
-  constructor(private readonly prisma: PrismaService, private readonly pesapal: PesapalClient, private readonly config: ConfigService, private readonly ledger: LedgerService) {}
+  private readonly logger = new Logger(PaymentsService.name);
+  constructor(private readonly prisma: PrismaService, private readonly pesapal: PesapalClient, private readonly config: ConfigService, private readonly ledger: LedgerService, private readonly email: EmailService) {}
 
   onModuleInit() {
     this.cleanupTimer = setInterval(() => { void this.expireStaleOrders().catch(() => undefined); }, 60_000);
@@ -148,7 +150,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           where: { id: item.id, status: OrderStatus.PENDING_PAYMENT, expiresAt: { lte: new Date() } },
           data: { status: OrderStatus.EXPIRED },
         });
-        if (claimed.count !== 1) return;
+        if (claimed.count !== 1) return false;
         const lines = await tx.ticketOrderItem.findMany({ where: { orderId: item.id } });
         for (const line of lines) await tx.ticketType.update({
           where: { id: line.ticketTypeId }, data: { soldQuantity: { decrement: line.quantity } },
@@ -215,7 +217,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async markPaid(paymentId: string, confirmationCode?: string, paymentMethod?: string, providerStatus?: string) {
-    await this.prisma.$transaction(async tx => {
+    const issued = await this.prisma.$transaction(async tx => {
       const payment = await tx.payment.findUnique({ where: { id: paymentId }, include: { order: { include: { items: true, event: true } } } });
       if (!payment) throw new NotFoundException('Payment not found.');
       const claimed = await tx.payment.updateMany({
@@ -241,7 +243,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           });
         }
         await tx.auditEvent.create({ data: { action: 'LATE_PAYMENT_REQUIRES_REFUND', entityType: 'TicketOrder', entityId: payment.orderId } });
-        return;
+        return false;
       }
       await this.ledger.postTicketSale(tx, {
         orderId: payment.orderId, reference: payment.order.reference,
@@ -258,6 +260,26 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         }
       }
       await tx.auditEvent.create({ data: { action: 'TICKET_ORDER_PAID', entityType: 'TicketOrder', entityId: payment.orderId } });
+      return true;
+    });
+    if (issued) {
+      try { await this.sendTicketConfirmation(paymentId); }
+      catch (error) { this.logger.error('Ticket confirmation email failed after successful payment.', error instanceof Error ? error.stack : undefined); }
+    }
+  }
+
+  private async sendTicketConfirmation(paymentId: string) {
+    const payment = await this.prisma.payment.findUnique({ where: { id: paymentId }, include: {
+      order: { include: { event: { include: { venue: true } }, tickets: { include: { ticketType: true } } } },
+    }});
+    if (!payment) return;
+    const buyer = await this.prisma.user.findUnique({ where: { id: payment.order.buyerUserId }, select: { email: true, firstName: true } });
+    if (!buyer) return;
+    await this.email.sendTicketConfirmation({
+      email: buyer.email, firstName: buyer.firstName, orderReference: payment.order.reference,
+      eventTitle: payment.order.event.title, startsAt: payment.order.event.startsAt,
+      venueName: payment.order.event.venue.name, city: payment.order.event.venue.city,
+      tickets: payment.order.tickets.map(ticket => ({ ticketCode: ticket.ticketCode, ticketType: ticket.ticketType.name })),
     });
   }
 
