@@ -4,6 +4,7 @@ import { Marquee } from './components/Marquee';
 import { Events } from './components/Events';
 import { Lineup } from './components/Lineup';
 import { Tickets } from './components/Tickets';
+import { TicketStore } from './components/TicketStore';
 import { Services } from './components/Services';
 import { Gallery } from './components/Gallery';
 import { Process } from './components/Process';
@@ -23,6 +24,7 @@ export default function App() {
         <Events />
         <Lineup />
         <Tickets />
+        <TicketStore />
         <Gallery />
         <Reveal><Services /></Reveal>
         <Reveal><Process /></Reveal>
