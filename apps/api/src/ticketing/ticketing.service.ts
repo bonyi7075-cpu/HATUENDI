@@ -11,7 +11,7 @@ export class TicketingService {
  async createCategory(userId:string,eventId:string,dto:CreateTicketCategoryDto){
   const event=await this.prisma.event.findUnique({where:{id:eventId}});
   if(!event) throw new NotFoundException('Event not found.');
-  if(![EventStatus.DRAFT,EventStatus.APPROVED].includes(event.status)) throw new ConflictException('Ticket categories can only be configured before publication.');
+  if(event.status!==EventStatus.DRAFT&&event.status!==EventStatus.APPROVED) throw new ConflictException('Ticket categories can only be configured before publication.');
   await this.requireManager(userId,event.organisationId);
   if(dto.salesStartAt&&dto.salesEndAt&&new Date(dto.salesEndAt)<=new Date(dto.salesStartAt)) throw new ConflictException('Ticket sales end must be after sales start.');
   return this.prisma.ticketCategory.create({data:{eventId,name:dto.name.trim(),description:dto.description?.trim(),priceMinor:dto.priceMinor,currency:event.currency,totalQuantity:dto.quantity,availableQuantity:dto.quantity,maxPerOrder:dto.maxPerOrder||10,salesStartAt:dto.salesStartAt?new Date(dto.salesStartAt):null,salesEndAt:dto.salesEndAt?new Date(dto.salesEndAt):null}});
