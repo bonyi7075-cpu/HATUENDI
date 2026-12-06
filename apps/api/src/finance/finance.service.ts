@@ -148,7 +148,7 @@ export class FinanceService {
       data: { status: next, reviewedByUserId: reviewerId, reviewNotes: dto.notes || null },
     });
     if (changed.count !== 1) throw new ConflictException('Settlement not found or already reviewed.');
-    await this.prisma.auditEvent.create({ data: { actorUserId: reviewerId, action: `SETTLEMENT_${dto.decision}D`, entityType: 'SettlementBatch', entityId: settlementId } });
+    await this.prisma.auditEvent.create({ data: { actorUserId: reviewerId, action: dto.decision === 'APPROVE' ? 'SETTLEMENT_APPROVED' : 'SETTLEMENT_REJECTED', entityType: 'SettlementBatch', entityId: settlementId } });
     return { id: settlementId, status: next };
   }
 
