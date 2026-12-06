@@ -42,6 +42,7 @@ export class AuthController {
   // Browser clients use HttpOnly refresh cookies; refresh tokens never enter JavaScript.
   @Post('web/login')
   async webLogin(@Body() dto: LoginDto, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    this.assertBrowserOrigin(request);
     const pair = await this.auth.login(dto, { ipAddress: request.ip, userAgent: request.get('user-agent') });
     this.setRefreshCookie(response, pair.refreshToken);
     const { refreshToken: _refreshToken, ...publicPair } = pair;
@@ -80,7 +81,7 @@ export class AuthController {
   }
 
   private isSecureCookie() {
-    return this.config.get<string>('NODE_ENV', 'development') === 'production';
+    return !['development', 'test'].includes(this.config.get<string>('NODE_ENV', 'development'));
   }
 
   private readCookie(request: Request, name: string): string | undefined {
