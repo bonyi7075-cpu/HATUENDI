@@ -34,6 +34,12 @@ enum VerificationStatus {
   REJECTED
 }
 
+enum DocumentScanStatus {
+  PENDING_SCAN
+  CLEAN
+  INFECTED
+}
+
 enum EventStatus {
   DRAFT
   SUBMITTED
@@ -238,6 +244,7 @@ model OrganisationVerification {
   submittedByUserId     String             @db.VarChar(30)
   reviewedByUserId      String?            @db.VarChar(30)
   status                VerificationStatus @default(PENDING)
+  documentScanStatus    DocumentScanStatus @default(PENDING_SCAN)
   registrationDocument  String?            @db.VarChar(500)
   supportingDocuments   Json?
   reviewNotes           String?            @db.VarChar(2000)
