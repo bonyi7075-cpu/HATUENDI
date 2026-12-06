@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { CalendarDays, CalendarPlus, Clock, MapPin, Music, ShieldCheck, Users } from 'lucide-react';
 import { ABOUT, API_BASE, EVENTS, SiteEvent, TICKETS_HREF, TICKETS_LIVE, isExternal } from '../site/siteConfig';
-
-const ICONS = [Music, ShieldCheck, Users];
 import { Reveal, Tilt } from '../site/effects';
 
+const ICONS = [Music, ShieldCheck, Users];
 const parse = (d: string) => new Date(`${d}T00:00:00Z`);
 const today = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');
 
@@ -27,32 +26,65 @@ const downloadIcs = (e: SiteEvent) => {
   URL.revokeObjectURL(a.href);
 };
 
-type ApiEvent = { title: string; description: string; startsAt: string; venue: { name: string; city: string }; ticketTypes: { id: string; isActive: boolean }[] };
+type ApiEvent = {
+  id: string;
+  title: string;
+  description: string;
+  slug: string;
+  venueName: string;
+  venueAddress: string;
+  city: string;
+  countryCode: string;
+  startsAt: string;
+  endsAt: string;
+  timezone: string;
+  currency: 'KES' | 'USD';
+  coverImageKey: string | null;
+  organisation: { displayName: string };
+};
 
 export const Events: React.FC = () => {
   const [events, setEvents] = useState<SiteEvent[]>(upcoming);
+  const [loading, setLoading] = useState(Boolean(API_BASE));
+  const [apiUnavailable, setApiUnavailable] = useState(false);
 
   useEffect(() => {
     if (!API_BASE) return;
-    fetch(API_BASE + '/events')
-      .then(response => response.ok ? response.json() as Promise<ApiEvent[]> : Promise.reject(new Error('Event API unavailable')))
+    const controller = new AbortController();
+
+    fetch(API_BASE + '/events/upcoming', { signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw new Error(`Event API returned ${response.status}`);
+        return response.json() as Promise<ApiEvent[]>;
+      })
       .then(data => {
         const live = data.map(event => ({
           title: event.title,
           date: event.startsAt.slice(0, 10),
           startsAt: event.startsAt,
-          time: new Date(event.startsAt).toLocaleTimeString('en-KE', { hour: 'numeric', minute: '2-digit' }),
-          venue: event.venue.name,
-          area: event.venue.city,
+          time: new Date(event.startsAt).toLocaleTimeString('en-KE', {
+            hour: 'numeric',
+            minute: '2-digit',
+            timeZone: event.timezone || 'Africa/Nairobi',
+          }),
+          venue: event.venueName,
+          area: event.city,
           description: event.description,
-          ticketUrl: event.ticketTypes.some(ticket => ticket.isActive) ? '/account' : '',
+          ticketUrl: '',
         }));
-        setEvents(live.length ? live : upcoming);
+        setEvents(live);
+        setApiUnavailable(false);
       })
-      .catch(() => setEvents(upcoming));
+      .catch(error => {
+        if (error instanceof Error && error.name === 'AbortError') return;
+        setEvents(upcoming);
+        setApiUnavailable(true);
+      })
+      .finally(() => setLoading(false));
+
+    return () => controller.abort();
   }, []);
 
-  if (events.length === 0) return null;
   return (
     <section id="about" className="scroll-mt-16">
       <div className="mx-auto max-w-6xl px-6 py-24">
@@ -76,8 +108,21 @@ export const Events: React.FC = () => {
             );
           })}
         </ul>
+        {apiUnavailable && (
+          <p role="status" className="mt-8 rounded-xl border border-line bg-white px-4 py-3 text-sm text-muted">
+            Live event listings are temporarily unavailable. Showing the latest site announcement instead.
+          </p>
+        )}
         <ul className="mt-14 space-y-6">
-          {events.map((e) => {
+          {loading ? (
+            <li className="rounded-3xl border border-line bg-white p-8 text-muted" role="status">Loading published events…</li>
+          ) : events.length === 0 ? (
+            <li className="rounded-3xl border border-line bg-white p-8">
+              <h3 className="font-display text-2xl font-semibold text-ink">No published events just yet</h3>
+              <p className="mt-2 text-muted">Our team is preparing the next experience. Check back soon or get in touch for updates.</p>
+              <a href="#contact" className="mt-5 inline-flex rounded-full bg-accent px-6 py-3 font-semibold text-on-accent hover:bg-accent-hover">Get updates</a>
+            </li>
+          ) : events.map((e) => {
             const d = e.date ? parse(e.date) : null;
             const day = d ? d.toLocaleDateString('en-GB', { day: 'numeric', timeZone: 'UTC' }) : null;
             const month = d ? d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }) : null;
