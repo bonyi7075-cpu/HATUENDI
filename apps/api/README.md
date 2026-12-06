@@ -74,3 +74,19 @@ All endpoints require a verified, active user access token in the `Authorization
 Platform administration is restricted by the server-side `HATUENDI_ADMIN_USER_IDS` comma-separated allowlist. Populate it with trusted, verified operator user IDs in the deployment secret/configuration store; do not expose it to clients. The organisation verification API accepts private object-storage keys, not public URLs. A private upload service, malware scanning, retention policy and signed-download workflow must be configured before accepting real identity documents. Do not store identity documents in a public bucket.
 
 Organisation verification is separate from account email verification. Approval changes the organisation status to VERIFIED; rejection records reviewer notes and marks the organisation REJECTED. All create, submit and review actions are written to the audit log.
+
+## Event management and publishing
+
+Event creation is restricted to active event-management members of a VERIFIED organisation. Organisers can save drafts, edit draft/rejected event details and submit an event for HATUENDI review. Organisers cannot approve or publish events.
+
+- POST `/api/v1/organisations/:organisationId/events` — create a draft with venue, artists and ticket categories.
+- GET `/api/v1/organisations/:organisationId/events` — list the organisation's events.
+- PATCH `/api/v1/events/:eventId` — edit a draft or rejected event's basic details.
+- POST `/api/v1/events/:eventId/submit` — submit for platform review.
+- GET `/api/v1/admin/events/pending` — platform administrator review queue.
+- POST `/api/v1/admin/events/:eventId/review` — approve or reject with notes.
+- POST `/api/v1/admin/events/:eventId/publish` — publish an approved event. This endpoint is protected by the platform administrator allowlist.
+- GET `/api/v1/public/events?city=Nairobi` — discover published future events.
+- GET `/api/v1/public/events/:slug` — public event details.
+
+Ticket prices are stored as integer minor currency units (KES cents or USD cents); the API does not use floating-point money. This milestone defines ticket categories and inventory but does not yet process payments or issue tickets. Payment provider callbacks, ticket reservation/expiry, anti-oversell concurrency controls and QR admission are separate milestones.

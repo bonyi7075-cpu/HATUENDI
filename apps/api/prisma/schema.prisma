@@ -34,6 +34,21 @@ enum VerificationStatus {
   REJECTED
 }
 
+enum EventStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  PUBLISHED
+  CANCELLED
+  COMPLETED
+}
+
+enum EventCurrency {
+  KES
+  USD
+}
+
 model User {
   id                     String                     @id @default(cuid()) @db.VarChar(30)
   email                  String                     @unique @db.VarChar(320)
@@ -66,6 +81,7 @@ model Organisation {
   countryCode        String                     @default("KE") @db.Char(2)
   status             OrganisationStatus         @default(PENDING_VERIFICATION)
   memberships        Membership[]
+  events             Event[]
   verificationCases  OrganisationVerification[]
   createdAt          DateTime                   @default(now())
   updatedAt          DateTime                   @updatedAt
@@ -154,4 +170,95 @@ model AuditEvent {
   @@index([entityType, entityId, createdAt])
   @@index([actorUserId, createdAt])
   @@map("audit_events")
+}
+
+
+model Venue {
+  id          String   @id @default(cuid()) @db.VarChar(30)
+  name        String   @db.VarChar(180)
+  address     String   @db.VarChar(300)
+  city        String   @db.VarChar(100)
+  countryCode String   @default("KE") @db.Char(2)
+  capacity    Int?
+  events      Event[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([city, name])
+  @@map("venues")
+}
+
+model Artist {
+  id          String        @id @default(cuid()) @db.VarChar(30)
+  name        String        @unique @db.VarChar(180)
+  description String?       @db.VarChar(2000)
+  imageKey    String?       @db.VarChar(500)
+  eventLinks  EventArtist[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@map("artists")
+}
+
+model Event {
+  id             String        @id @default(cuid()) @db.VarChar(30)
+  organisationId String        @db.VarChar(30)
+  venueId        String        @db.VarChar(30)
+  title          String        @db.VarChar(200)
+  slug           String        @unique @db.VarChar(220)
+  description    String        @db.VarChar(10000)
+  status         EventStatus   @default(DRAFT)
+  currency       EventCurrency @default(KES)
+  startsAt       DateTime
+  endsAt         DateTime
+  timezone       String        @default("Africa/Nairobi") @db.VarChar(80)
+  ageRestriction Int?
+  submittedAt    DateTime?
+  reviewedAt     DateTime?
+  reviewedById   String?       @db.VarChar(30)
+  reviewNotes    String?       @db.VarChar(2000)
+  publishedAt    DateTime?
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  venue          Venue         @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  artists        EventArtist[]
+  ticketTypes    TicketType[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([status, startsAt])
+  @@index([organisationId, createdAt])
+  @@map("events")
+}
+
+model EventArtist {
+  eventId  String  @db.VarChar(30)
+  artistId String  @db.VarChar(30)
+  position Int     @default(0)
+  event    Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  artist   Artist  @relation(fields: [artistId], references: [id], onDelete: Restrict)
+
+  @@id([eventId, artistId])
+  @@index([artistId])
+  @@map("event_artists")
+}
+
+model TicketType {
+  id             String        @id @default(cuid()) @db.VarChar(30)
+  eventId        String        @db.VarChar(30)
+  name           String        @db.VarChar(100)
+  description    String?       @db.VarChar(500)
+  priceMinor     Int
+  quantity       Int
+  soldQuantity   Int           @default(0)
+  salesStartAt   DateTime?
+  salesEndAt     DateTime?
+  maxPerOrder    Int           @default(10)
+  isActive       Boolean       @default(true)
+  event          Event         @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([eventId, name])
+  @@index([eventId, isActive])
+  @@map("ticket_types")
 }
