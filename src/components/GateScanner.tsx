@@ -36,7 +36,7 @@ export const GateScanner: React.FC = () => {
 
   const loadEvents = useCallback(async (access: string) => {
     const list = await api<GateEvent[]>('/gate/events', {}, access);
-    setEvents(list); setEventId(current => current || list[0]?.id || '');
+    setEvents(list); setEventId(current => list.some(event => event.id === current) ? current : list[0]?.id || '');
   }, []);
 
   const refresh = useCallback(async () => {
@@ -56,7 +56,6 @@ export const GateScanner: React.FC = () => {
       setResult(scanned);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ticket scan failed.');
-      lastTokenRef.current = '';
     } finally { busyRef.current = false; setBusy(false); }
   }, [eventId, token]);
 
@@ -110,7 +109,7 @@ export const GateScanner: React.FC = () => {
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to sign in.'); }
     finally { setBusy(false); }
   };
-  const signOut = async () => { stopCamera(); await api('/auth/web/logout', { method: 'POST' }).catch(() => undefined); setToken(''); setUser(null); setEvents([]); };
+  const signOut = async () => { stopCamera(); await api('/auth/web/logout', { method: 'POST' }).catch(() => undefined); setToken(''); setUser(null); setEvents([]); setEventId(''); };
 
   if (!API_BASE) return <main className="min-h-screen bg-bg p-8">Configure VITE_API_BASE_URL to use gate scanning.</main>;
   return <main className="min-h-screen bg-bg px-5 py-10 sm:px-8"><div className="mx-auto max-w-3xl">
@@ -121,7 +120,7 @@ export const GateScanner: React.FC = () => {
       <p className="mt-4 text-sm text-muted">Signed in as {user.firstName} {user.lastName}. Only events with an active gate-staff assignment appear here. Online connection is required for each scan.</p>
       <section className="mt-7 rounded-3xl bg-white p-6"><label className="block text-sm font-semibold">Assigned event<select value={eventId} onChange={e => { setEventId(e.target.value); setResult(null); lastTokenRef.current = ''; stopCamera(); }} className="mt-2 w-full rounded-xl border border-line bg-bg px-4 py-3">{events.map(event => <option key={event.id} value={event.id}>{event.title} · {event.venue.name}</option>)}</select></label>
         {events.length === 0 ? <p className="mt-4 text-sm text-muted">No active gate assignments. Ask an event organiser to assign you to an event and gate zone.</p> : <>
-          <div className="mt-6 overflow-hidden rounded-2xl bg-ink p-3">{cameraOn ? <video ref={videoRef} autoPlay muted playsInline className="max-h-80 w-full rounded-xl object-cover" /> : <div className="flex min-h-40 flex-col items-center justify-center text-white/80"><ScanLine className="h-10 w-10" /><p className="mt-3 text-sm">Ready to scan QR tickets</p></div>}</div>
+          <div className="mt-6 overflow-hidden rounded-2xl bg-ink p-3"><video ref={videoRef} autoPlay muted playsInline className={cameraOn ? 'max-h-80 w-full rounded-xl object-cover' : 'hidden'} />{!cameraOn && <div className="flex min-h-40 flex-col items-center justify-center text-white/80"><ScanLine className="h-10 w-10" /><p className="mt-3 text-sm">Ready to scan QR tickets</p></div>}</div>
           <div className="mt-4 flex gap-2">{cameraOn ? <button onClick={stopCamera} className="inline-flex items-center gap-2 rounded-full border border-line px-5 py-3 text-sm font-semibold"><CameraOff className="h-4 w-4" /> Stop camera</button> : <button onClick={() => void startCamera()} className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-semibold text-white"><Camera className="h-4 w-4" /> Start camera scanner</button>}</div>
           <form onSubmit={event => { event.preventDefault(); void scanToken(qrToken); }} className="mt-6"><label className="block text-sm font-semibold">Manual QR payload<input value={qrToken} onChange={e => { setQrToken(e.target.value); lastTokenRef.current = ''; }} placeholder="Paste or scan ticket QR payload" className="mt-2 w-full rounded-xl border border-line px-4 py-3 font-mono text-sm" /></label><button disabled={busy || !eventId} className="mt-3 w-full rounded-full bg-accent px-5 py-3 font-semibold text-white disabled:opacity-50">{busy ? 'Checking ticket…' : 'Validate and admit'}</button></form>
           {result && <div role="status" className={result.accepted ? 'mt-6 rounded-2xl border border-teal-300 bg-teal-50 p-5' : 'mt-6 rounded-2xl border border-amber-300 bg-amber-50 p-5'}><div className="flex items-center gap-3">{result.accepted ? <CheckCircle2 className="h-7 w-7 text-teal-700" /> : <XCircle className="h-7 w-7 text-amber-800" />}<strong className="text-lg">{result.accepted ? 'Ticket accepted' : result.reason === 'ALREADY_SCANNED' ? 'Already scanned' : 'Ticket not valid'}</strong></div><p className="mt-2 font-mono text-sm">{result.ticketCode}</p><button onClick={() => { setResult(null); setQrToken(''); lastTokenRef.current = ''; }} className="mt-4 text-sm font-semibold text-accent-text">Ready for next ticket</button></div>}
