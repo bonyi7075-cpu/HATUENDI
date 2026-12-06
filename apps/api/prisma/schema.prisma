@@ -81,6 +81,7 @@ model Organisation {
   countryCode        String                     @default("KE") @db.Char(2)
   status             OrganisationStatus         @default(PENDING_VERIFICATION)
   memberships        Membership[]
+  events             Event[]
   verificationCases  OrganisationVerification[]
   createdAt          DateTime                   @default(now())
   updatedAt          DateTime                   @updatedAt
