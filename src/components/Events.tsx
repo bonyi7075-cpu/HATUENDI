@@ -13,12 +13,12 @@ const upcoming = EVENTS.filter((e) => !e.date || parse(e.date) >= today).sort((a
   return a.date.localeCompare(b.date);
 });
 
-const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\\.\\d{3}/, '');
+const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 
 const downloadIcs = (e: SiteEvent) => {
   const start = new Date(e.startsAt);
   const end = new Date(start.getTime() + 6 * 3600e3);
-  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//HATUENDI//EN', 'BEGIN:VEVENT', `UID:${stamp(start)}@hatuendi`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(start)}`, `DTEND:${stamp(end)}`, `SUMMARY:${e.title}`, `LOCATION:${e.venue}, ${e.area}`, `DESCRIPTION:${e.time}. ${e.description}`, 'END:VEVENT', 'END:VCALENDAR'].join('\\r\\n');
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//HATUENDI//EN', 'BEGIN:VEVENT', `UID:${stamp(start)}@hatuendi`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(start)}`, `DTEND:${stamp(end)}`, `SUMMARY:${e.title}`, `LOCATION:${e.venue}, ${e.area}`, `DESCRIPTION:${e.time}. ${e.description}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
   a.download = 'hatuendi-event.ics';
