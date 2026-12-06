@@ -24,7 +24,7 @@ export class PaymentsService {
   const payment=await this.prisma.payment.create({data:{orderId:order.id,userId,txRef,amountMinor:order.totalMinor,platformFeeMinor:platformFee,organiserNetMinor:order.totalMinor-platformFee,currency:order.currency}});
   const response=await fetch('https://api.flutterwave.com/v3/payments',{method:'POST',headers:{Authorization:`Bearer ${secret}`,'Content-Type':'application/json'},body:JSON.stringify({
    tx_ref:txRef,amount:expectedMajor,currency:order.currency,redirect_url:redirect,
-   customer:{email:order.buyerEmail,phonenumber:order.buyerPhone,name:order.items[0].category.name},
+   customer:{email:order.buyerEmail,phonenumber:order.buyerPhone,name:order.attendeeName},
    payment_options:order.currency===EventCurrency.KES?'card, mpesa':'card',
    session_duration:15,max_retry_attempt:2,
    subaccounts:[{id:organisation.paymentSubaccountId,transaction_charge_type:'percentage',transaction_charge:0.10}],
@@ -80,7 +80,7 @@ export class PaymentsService {
    for(const item of payment.order.items){
     for(let i=0;i<item.quantity;i++){
      const code=randomBytes(20).toString('hex').toUpperCase();
-     await db.ticket.create({data:{orderId:payment.orderId,ticketCode:code,qrTokenHash:createHash('sha256').update(code).digest('hex'),attendeeName:payment.order.buyerEmail}});
+     await db.ticket.create({data:{orderId:payment.orderId,ticketCode:code,qrTokenHash:createHash('sha256').update(code).digest('hex'),attendeeName:payment.order.attendeeName}});
     }
    }
    await db.auditEvent.create({data:{actorUserId:payment.userId,action:'TICKET_ORDER_PAID',entityType:'TicketOrder',entityId:payment.orderId,metadata:{txRef:payment.txRef,providerTransactionId:String(providerId),platformFeeMinor:payment.platformFeeMinor,organiserNetMinor:payment.organiserNetMinor}}});
