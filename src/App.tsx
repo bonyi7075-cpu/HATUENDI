@@ -11,7 +11,7 @@ import { Partners } from './components/Partners';
 import { Contact } from './components/Contact';
 import { Footer } from './components/Footer';
 import { Ambient, Reveal } from './site/effects';
-import { Account, VerifyEmail } from './components/Account';
+import { Account, ResetPassword, VerifyEmail } from './components/Account';
 import { OrganiserPortal } from './components/OrganiserPortal';
 import { AdminPortal } from './components/AdminPortal';
 import { GateScanner } from './components/GateScanner';
@@ -19,6 +19,7 @@ import { GateScanner } from './components/GateScanner';
 export default function App() {
   const path = window.location.pathname;
   if (path === '/verify-email') return <VerifyEmail />;
+  if (path === '/reset-password') return <ResetPassword />;
   if (path === '/account' || path === '/checkout/result') return <Account />;
   if (path === '/organiser') return <OrganiserPortal />;
   if (path === '/admin') return <AdminPortal />;

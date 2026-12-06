@@ -27,7 +27,7 @@ This checklist separates code readiness from external operational readiness. A c
 - [ ] Set EMAIL_PROVIDER=resend, RESEND_API_KEY and EMAIL_FROM.
 - [ ] Configure high-entropy production JWT_ACCESS_SECRET and TICKET_QR_SECRET; never reuse development values.
 - [ ] Create and verify trusted platform administrator accounts; set their user IDs in HATUENDI_ADMIN_USER_IDS.
-- [ ] Test account registration, email verification, login, refresh rotation, logout and suspended-account handling.
+- [ ] Test account registration, email verification, login, refresh rotation, logout, password reset and suspended-account handling.
 - [ ] Complete a security review for authentication, rate limiting, account recovery and session management.
 
 ## 4. Private verification documents

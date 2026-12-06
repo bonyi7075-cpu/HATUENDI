@@ -179,6 +179,7 @@ model User {
   reviews                OrganisationVerification[] @relation("VerificationReviewer")
   sessions               AuthSession[]
   emailVerificationTokens EmailVerificationToken[]
+  passwordResetTokens PasswordResetToken[]
   auditEvents            AuditEvent[]
   ticketOrders           TicketOrder[]
   scannedTickets         Ticket[] @relation("TicketScanner")
@@ -710,4 +711,18 @@ model EventZone {
   @@unique([eventId, name])
   @@index([eventId])
   @@map("event_zones")
+}
+
+
+model PasswordResetToken {
+  id         String    @id @default(cuid()) @db.VarChar(30)
+  userId     String    @db.VarChar(30)
+  tokenHash  String    @unique @db.VarChar(64)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, consumedAt, expiresAt])
+  @@map("password_reset_tokens")
 }
