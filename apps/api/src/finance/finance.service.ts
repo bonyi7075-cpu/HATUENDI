@@ -131,8 +131,9 @@ export class FinanceService {
 
   async organisationSummary(userId: string, organisationId: string) {
     await this.requireFinanceMembership(userId, organisationId);
-    const [sales, validTickets, usedTickets, settlements] = await Promise.all([
-      this.prisma.ticketOrder.aggregate({
+    const [salesByCurrency, validTickets, usedTickets, settlements] = await Promise.all([
+      this.prisma.ticketOrder.groupBy({
+        by: ['currency'],
         where: { event: { organisationId }, status: OrderStatus.PAID },
         _count: { id: true }, _sum: { totalMinor: true, commissionMinor: true, organiserNetMinor: true },
       }),
@@ -140,9 +141,14 @@ export class FinanceService {
       this.prisma.ticket.count({ where: { event: { organisationId }, status: 'USED' } }),
       this.prisma.settlementBatch.findMany({ where: { organisationId }, select: { id: true, currency: true, netPayableMinor: true, status: true, createdAt: true } }),
     ]);
-    return { paidOrders: sales._count.id, grossSalesMinor: sales._sum.totalMinor || 0,
-      commissionMinor: sales._sum.commissionMinor || 0, organiserNetMinor: sales._sum.organiserNetMinor || 0,
-      validTickets, usedTickets, settlements };
+    return {
+      paidOrders: salesByCurrency.reduce((sum, row) => sum + row._count.id, 0),
+      salesByCurrency: salesByCurrency.map(row => ({
+        currency: row.currency, paidOrders: row._count.id, grossSalesMinor: row._sum.totalMinor || 0,
+        commissionMinor: row._sum.commissionMinor || 0, organiserNetMinor: row._sum.organiserNetMinor || 0,
+      })),
+      validTickets, usedTickets, settlements,
+    };
   }
 
   async listPendingSettlements() {
