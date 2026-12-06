@@ -5,11 +5,12 @@ import { EventStatus, OrderStatus, PaymentStatus, TicketStatus } from '@prisma/c
 import { PrismaService } from '../prisma/prisma.service';
 import { PesapalClient } from './pesapal.client';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { LedgerService } from '../finance/ledger.service';
 
 @Injectable()
 export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   private cleanupTimer?: NodeJS.Timeout;
-  constructor(private readonly prisma: PrismaService, private readonly pesapal: PesapalClient, private readonly config: ConfigService) {}
+  constructor(private readonly prisma: PrismaService, private readonly pesapal: PesapalClient, private readonly config: ConfigService, private readonly ledger: LedgerService) {}
 
   onModuleInit() {
     this.cleanupTimer = setInterval(() => { void this.expireStaleOrders().catch(() => undefined); }, 60_000);
@@ -105,7 +106,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   async reconcilePesapal(trackingId: string, merchantReference: string) {
     const payment = await this.prisma.payment.findUnique({
       where: { providerReference: merchantReference },
-      include: { order: { include: { items: true } } },
+      include: { order: { include: { items: true, event: true } } },
     });
     if (!payment || payment.externalTrackingId !== trackingId) throw new NotFoundException('Payment reference not found.');
     const status = await this.pesapal.getStatus(trackingId);
@@ -212,6 +213,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         await tx.auditEvent.create({ data: { action: 'LATE_PAYMENT_REQUIRES_REFUND', entityType: 'TicketOrder', entityId: payment.orderId } });
         return;
       }
+      await this.ledger.postTicketSale(tx, {
+        orderId: payment.orderId, reference: payment.order.reference,
+        organisationId: payment.order.event.organisationId, currency: payment.order.currency,
+        grossMinor: payment.order.totalMinor, commissionMinor: payment.order.commissionMinor,
+        netMinor: payment.order.organiserNetMinor,
+      });
       for (const line of payment.order.items) {
         for (let i = 0; i < line.quantity; i++) {
           await tx.ticket.create({ data: {
@@ -228,7 +235,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     await this.prisma.$transaction(async tx => {
       const payment = await tx.payment.findUnique({ where: { id: paymentId } });
       if (!payment) return;
-      const order = await tx.ticketOrder.findUnique({ where: { id: payment.orderId }, include: { items: true } });
+      const order = await tx.ticketOrder.findUnique({ where: { id: payment.orderId }, include: { items: true, event: true } });
       if (!order) return;
       const changed = await tx.payment.updateMany({
         where: { id: paymentId, status: { in: [PaymentStatus.SUCCEEDED, PaymentStatus.PENDING, PaymentStatus.INITIATED] } },
@@ -242,6 +249,11 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         });
       } else if (order.status === OrderStatus.PAID) {
         await tx.ticketOrder.updateMany({ where: { id: order.id, status: OrderStatus.PAID }, data: { status: OrderStatus.REFUNDED } });
+        await this.ledger.postReversal(tx, {
+          orderId: order.id, reference: order.reference, organisationId: order.event.organisationId,
+          currency: order.currency, grossMinor: order.totalMinor, commissionMinor: order.commissionMinor,
+          netMinor: order.organiserNetMinor,
+        }, 'PAYMENT_REVERSAL');
         await tx.ticket.updateMany({
           where: { orderId: payment.orderId, status: TicketStatus.VALID },
           data: { status: TicketStatus.REFUNDED },
