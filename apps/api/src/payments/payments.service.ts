@@ -1,7 +1,7 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { EventStatus, OrderStatus, PaymentStatus, TicketStatus } from '@prisma/client';
+import { EventStatus, OrderStatus, PaymentStatus, RefundStatus, TicketStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { PesapalClient } from './pesapal.client';
 import { CreateOrderDto } from './dto/create-order.dto';
@@ -95,7 +95,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     const order = await this.prisma.ticketOrder.findUnique({
       where: { reference },
       include: { items: { include: { ticketType: { select: { name: true } } } },
-        payments: { select: { status: true, providerStatus: true } },
+        payments: { select: { status: true, providerStatus: true } }, refundRequest: true,
         tickets: { select: { id: true, ticketCode: true, status: true, issuedAt: true } },
         event: { select: { title: true, slug: true, startsAt: true, venue: { select: { name: true, city: true } } } } },
     });
@@ -237,6 +237,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       if (!payment) return;
       const order = await tx.ticketOrder.findUnique({ where: { id: payment.orderId }, include: { items: true, event: true } });
       if (!order) return;
+      const refundRequest = await tx.refundRequest.findUnique({ where: { paymentId } });
       const changed = await tx.payment.updateMany({
         where: { id: paymentId, status: { in: [PaymentStatus.SUCCEEDED, PaymentStatus.PENDING, PaymentStatus.INITIATED] } },
         data: { status: PaymentStatus.REVERSED, providerStatus: reason },
@@ -253,11 +254,16 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           orderId: order.id, reference: order.reference, organisationId: order.event.organisationId,
           currency: order.currency, grossMinor: order.totalMinor, commissionMinor: order.commissionMinor,
           netMinor: order.organiserNetMinor,
-        }, 'PAYMENT_REVERSAL');
+        }, refundRequest ? 'REFUND' : 'PAYMENT_REVERSAL');
         await tx.ticket.updateMany({
           where: { orderId: payment.orderId, status: TicketStatus.VALID },
           data: { status: TicketStatus.REFUNDED },
         });
+      } else if (order.status === OrderStatus.REFUND_PENDING) {
+        await tx.ticketOrder.updateMany({ where: { id: order.id, status: OrderStatus.REFUND_PENDING }, data: { status: OrderStatus.REFUNDED } });
+      }
+      if (refundRequest && [RefundStatus.APPROVED, RefundStatus.PROCESSING].includes(refundRequest.status)) {
+        await tx.refundRequest.update({ where: { id: refundRequest.id }, data: { status: RefundStatus.COMPLETED, completedAt: new Date(), providerStatus: reason } });
       }
       await tx.auditEvent.create({ data: { action: 'PAYMENT_REVERSED_TICKETS_INVALIDATED', entityType: 'TicketOrder', entityId: payment.orderId } });
     });
