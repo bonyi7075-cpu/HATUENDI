@@ -35,7 +35,7 @@ export class TicketingService {
    const stock=await tx.ticketCategory.updateMany({where:{id:category.id,isActive:true,availableQuantity:{gte:dto.quantity}},data:{availableQuantity:{decrement:dto.quantity}}});
    if(stock.count!==1) throw new ConflictException('Insufficient ticket inventory.');
    const total=category.priceMinor*dto.quantity;
-   const order=await tx.ticketOrder.create({data:{reference,userId,buyerEmail:dto.buyerEmail.toLowerCase(),buyerPhone:dto.buyerPhone,currency:category.currency,totalMinor:total,expiresAt,items:{create:{categoryId:category.id,quantity:dto.quantity,unitPriceMinor:category.priceMinor,lineTotalMinor:total}}}});
+   const order=await tx.ticketOrder.create({data:{reference,userId,buyerEmail:dto.buyerEmail.toLowerCase(),attendeeName:dto.attendeeName,buyerPhone:dto.buyerPhone,currency:category.currency,totalMinor:total,expiresAt,items:{create:{categoryId:category.id,quantity:dto.quantity,unitPriceMinor:category.priceMinor,lineTotalMinor:total}}}});
    return {orderReference:order.reference,status:order.status,totalMinor:order.totalMinor,currency:order.currency,expiresAt:order.expiresAt,paymentRequired:true};
   });
  }
