@@ -9,6 +9,10 @@ type Summary = { paidOrders: number; salesByCurrency: { currency: string; paidOr
 type Ops = { readiness: { requiredTasks: number; completedTasks: number; completionPercent: number }; incidents: { open: number; highPriority: number }; attendance: { issuedTickets: number; checkedIn: number; remaining: number }; activeStaff: number };
 type Task = { id: string; title: string; category: string; status: string; isRequired: boolean };
 type Incident = { id: string; summary: string; severity: string; status: string; escalationRequired: boolean };
+type Member = { user: { id: string; email: string; firstName: string; lastName: string }; role: string };
+type RunItem = { id: string; sequence: number; title: string; startsAt: string; endsAt: string; status: string };
+type StaffItem = { id: string; role: string; zoneName?: string; user: { email: string; firstName: string; lastName: string } };
+type ZoneItem = { id: string; name: string; capacity: number };
 const field = 'mt-2 w-full rounded-xl border border-ink/15 bg-white px-4 py-3 text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/20';
 const button = 'rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-on-accent disabled:opacity-50';
 const api = async <T,>(path: string, options: RequestInit = {}, token?: string): Promise<T> => {
@@ -37,6 +41,10 @@ export const OrganiserPortal: React.FC = () => {
   const [ops, setOps] = useState<Ops | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [runOfShow, setRunOfShow] = useState<RunItem[]>([]);
+  const [staff, setStaff] = useState<StaffItem[]>([]);
+  const [zones, setZones] = useState<ZoneItem[]>([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -48,13 +56,14 @@ export const OrganiserPortal: React.FC = () => {
   }, []);
 
   const loadOrgData = useCallback(async (access: string, id: string) => {
-    const [orgEvents, finance, batches, details] = await Promise.all([
+    const [orgEvents, finance, batches, details, orgMembers] = await Promise.all([
       api<OrgEvent[]>(`/organisations/${id}/events`, {}, access),
       api<Summary>(`/organisations/${id}/finance/summary`, {}, access),
       api<any[]>(`/organisations/${id}/settlements`, {}, access),
       api<Organisation>(`/organisations/${id}`, {}, access),
+      api<Member[]>(`/organisations/${id}/members`, {}, access),
     ]);
-    setEvents(orgEvents); setSummary(finance); setSettlements(batches); setOrganisationDetails(details);
+    setEvents(orgEvents); setSummary(finance); setSettlements(batches); setOrganisationDetails(details); setMembers(orgMembers);
   }, []);
 
   const refresh = useCallback(async () => {
@@ -73,7 +82,10 @@ export const OrganiserPortal: React.FC = () => {
       api<Ops>(`/events/${selectedEvent}/operations`, {}, token),
       api<Task[]>(`/events/${selectedEvent}/readiness`, {}, token),
       api<Incident[]>(`/events/${selectedEvent}/incidents`, {}, token),
-    ]).then(([dashboard, readiness, reports]) => { setOps(dashboard); setTasks(readiness); setIncidents(reports); })
+      api<RunItem[]>(`/events/${selectedEvent}/run-of-show`, {}, token),
+      api<StaffItem[]>(`/events/${selectedEvent}/staff`, {}, token),
+      api<ZoneItem[]>(`/events/${selectedEvent}/zones`, {}, token),
+    ]).then(([dashboard, readiness, reports, schedule, assignedStaff, eventZones]) => { setOps(dashboard); setTasks(readiness); setIncidents(reports); setRunOfShow(schedule); setStaff(assignedStaff); setZones(eventZones); })
       .catch(err => setError(err.message));
   }, [token, selectedEvent]);
 
