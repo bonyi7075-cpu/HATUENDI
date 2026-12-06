@@ -24,7 +24,7 @@
 
 ## Sensitive organiser documents
 
-The organisation-verification flow uses presigned uploads to a private S3-compatible bucket and exposes signed reviewer links only after a trusted scanner marks every file CLEAN. The scanner worker itself must be deployed and monitored before approving real documents. Before accepting identity or business documents:
+The organisation-verification flow uses presigned uploads to a private S3-compatible bucket and exposes signed reviewer links only after the included ClamAV worker (apps/scanner) marks every file CLEAN. The worker must be separately deployed, monitored and kept current before approving real documents. Before accepting identity or business documents:
 - Use a private object-storage bucket with public access blocked.
 - Enforce MIME/type, size and extension allowlists; inspect actual file signatures.
 - Malware-scan uploads and quarantine failures.
