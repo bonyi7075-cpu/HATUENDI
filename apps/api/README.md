@@ -178,7 +178,7 @@ For local/staging setup:
 
 1. Copy `apps/scanner/.env.example` to `apps/scanner/.env`.
 2. Set `API_BASE_URL` to an API address reachable from Docker and set the same 32+ character `DOCUMENT_SCANNER_WEBHOOK_SECRET` configured on the API.
-3. Start with `docker compose -f apps/scanner/docker-compose.yml up -d --build`.
+3. Run `cd apps/scanner && docker compose up -d --build`.
 4. Confirm the ClamAV health check passes and scanner logs show polling activity.
 5. Upload a harmless test PDF and verify it transitions from PENDING_SCAN to CLEAN. Use the official EICAR test file only in an isolated test environment to validate quarantine; never use real malware.
 6. Confirm the admin console exposes signed document links only for CLEAN submissions.
