@@ -122,3 +122,19 @@ Browser authentication uses:
 - POST `/api/v1/auth/web/logout` — revoke the refresh session and clear the cookie.
 
 The cookie is HttpOnly, SameSite=Lax and scoped to `/api/v1/auth/web`; it is Secure outside development/test. Browser refresh/logout requests validate the Origin against `CORS_ORIGINS`. The frontend keeps the access token in memory and refreshes after a page reload. Do not persist refresh tokens in localStorage or sessionStorage.
+
+## Refunds, finance ledger and organiser settlements
+
+- POST `/api/v1/payments/orders/:reference/refund-requests` — buyer requests a full refund before the event starts.
+- GET `/api/v1/admin/refunds/pending` — HATUENDI administrator refund queue.
+- POST `/api/v1/admin/refunds/:refundId/review` — approve/reject; approval submits the full refund request to Pesapal.
+- GET `/api/v1/organisations/:organisationId/finance/summary` — paid sales, commission, organiser net and attendance counts.
+- POST `/api/v1/organisations/:organisationId/settlements` — OWNER, ADMIN or FINANCE member requests a settlement for a KES/USD period of up to 90 days.
+- GET `/api/v1/organisations/:organisationId/settlements` — organisation settlement history.
+- GET `/api/v1/admin/settlements/pending` — platform administrator settlement queue.
+- POST `/api/v1/admin/settlements/:settlementId/review` — approve/reject a settlement.
+- POST `/api/v1/admin/settlements/:settlementId/mark-paid` — record a completed external payout reference and post the settlement journal.
+
+A buyer refund request is full-order only in this release. HATUENDI administrator approval submits the request to Pesapal; an HTTP acceptance means the provider received the request, not that funds have reached the customer. The refund is marked complete only after provider transaction status is reconciled as reversed. Provider refund rules may restrict partial refunds and mobile-money refunds; this workflow submits the full original amount.
+
+The ledger uses balanced double-entry journal entries for ticket sales, payment reversals/refunds and recorded organiser payouts. Core postings are payment-provider clearing, organiser payable, HATUENDI commission revenue, customer refund payable and payout bank cash. Settlement requests include paid orders that have not already been included in a settlement batch. Payout execution is still an external finance operation; the API records the payout reference and journals it but does not move money to bank accounts automatically. Reconcile provider statements and bank evidence before marking a payout paid.

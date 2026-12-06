@@ -78,6 +78,29 @@ enum TicketStatus {
   REFUNDED
 }
 
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  PROCESSING
+  COMPLETED
+  REJECTED
+  FAILED
+}
+
+enum SettlementStatus {
+  REQUESTED
+  APPROVED
+  PAID
+  REJECTED
+}
+
+enum LedgerAccountType {
+  ASSET
+  LIABILITY
+  REVENUE
+  EXPENSE
+}
+
 model User {
   id                     String                     @id @default(cuid()) @db.VarChar(30)
   email                  String                     @unique @db.VarChar(320)
@@ -96,6 +119,10 @@ model User {
   auditEvents            AuditEvent[]
   ticketOrders           TicketOrder[]
   scannedTickets         Ticket[] @relation("TicketScanner")
+  refundRequests         RefundRequest[] @relation("RefundRequester")
+  refundReviews          RefundRequest[] @relation("RefundReviewer")
+  settlementsRequested   SettlementBatch[] @relation("SettlementRequester")
+  settlementsReviewed    SettlementBatch[] @relation("SettlementReviewer")
   createdAt              DateTime                   @default(now())
   updatedAt              DateTime                   @updatedAt
 
@@ -113,6 +140,8 @@ model Organisation {
   status             OrganisationStatus         @default(PENDING_VERIFICATION)
   memberships        Membership[]
   events             Event[]
+  settlements        SettlementBatch[]
+  ledgerLines        JournalLine[]
   verificationCases  OrganisationVerification[]
   createdAt          DateTime                   @default(now())
   updatedAt          DateTime                   @updatedAt
@@ -317,6 +346,8 @@ model TicketOrder {
   items              TicketOrderItem[]
   payments           Payment[]
   tickets            Ticket[]
+  refundRequest      RefundRequest?
+  settlementLine     SettlementLine?
   createdAt          DateTime     @default(now())
   updatedAt          DateTime     @updatedAt
 
@@ -356,6 +387,7 @@ model Payment {
   order              TicketOrder     @relation(fields: [orderId], references: [id], onDelete: Restrict)
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
+  refundRequest      RefundRequest?
 
   @@index([orderId, status])
   @@map("payments")
@@ -379,4 +411,114 @@ model Ticket {
   @@index([eventId, status])
   @@index([orderId])
   @@map("tickets")
+}
+
+
+model RefundRequest {
+  id                 String       @id @default(cuid()) @db.VarChar(30)
+  orderId            String       @unique @db.VarChar(30)
+  paymentId          String       @unique @db.VarChar(30)
+  requestedByUserId  String       @db.VarChar(30)
+  reviewedByUserId   String?      @db.VarChar(30)
+  status             RefundStatus @default(REQUESTED)
+  amountMinor        Int
+  reason             String       @db.VarChar(2000)
+  reviewNotes        String?      @db.VarChar(2000)
+  providerStatus     String?      @db.VarChar(120)
+  submittedAt        DateTime?
+  completedAt        DateTime?
+  order              TicketOrder  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  payment            Payment      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  requestedBy        User         @relation("RefundRequester", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  reviewedBy         User?        @relation("RefundReviewer", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  @@index([status, createdAt])
+  @@map("refund_requests")
+}
+
+model SettlementBatch {
+  id                 String           @id @default(cuid()) @db.VarChar(30)
+  organisationId     String           @db.VarChar(30)
+  currency           EventCurrency
+  periodStart        DateTime
+  periodEnd          DateTime
+  grossMinor         Int
+  commissionMinor    Int
+  netPayableMinor    Int
+  status             SettlementStatus @default(REQUESTED)
+  requestedByUserId  String           @db.VarChar(30)
+  reviewedByUserId   String?          @db.VarChar(30)
+  reviewNotes        String?          @db.VarChar(2000)
+  payoutReference    String?          @db.VarChar(120)
+  paidAt             DateTime?
+  organisation       Organisation     @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  requestedBy        User             @relation("SettlementRequester", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  reviewedBy         User?            @relation("SettlementReviewer", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+  lines              SettlementLine[]
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  @@index([organisationId, status, createdAt])
+  @@map("settlement_batches")
+}
+
+model SettlementLine {
+  id                String          @id @default(cuid()) @db.VarChar(30)
+  settlementId      String          @db.VarChar(30)
+  ticketOrderId     String          @unique @db.VarChar(30)
+  grossMinor        Int
+  commissionMinor   Int
+  netMinor          Int
+  settlement        SettlementBatch @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  ticketOrder       TicketOrder     @relation(fields: [ticketOrderId], references: [id], onDelete: Restrict)
+
+  @@index([settlementId])
+  @@map("settlement_lines")
+}
+
+model LedgerAccount {
+  id          String            @id @default(cuid()) @db.VarChar(30)
+  accountCode String            @unique @db.VarChar(40)
+  name        String            @db.VarChar(120)
+  type        LedgerAccountType
+  isSystem    Boolean           @default(true)
+  lines       JournalLine[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@map("ledger_accounts")
+}
+
+model JournalEntry {
+  id          String        @id @default(cuid()) @db.VarChar(30)
+  reference   String        @unique @db.VarChar(80)
+  sourceType  String        @db.VarChar(40)
+  sourceId    String        @db.VarChar(40)
+  currency    EventCurrency
+  description String        @db.VarChar(500)
+  lines       JournalLine[]
+  createdAt   DateTime      @default(now())
+
+  @@unique([sourceType, sourceId])
+  @@index([createdAt, currency])
+  @@map("journal_entries")
+}
+
+model JournalLine {
+  id             String        @id @default(cuid()) @db.VarChar(30)
+  journalEntryId String        @db.VarChar(30)
+  accountId      String        @db.VarChar(30)
+  organisationId String?       @db.VarChar(30)
+  currency       EventCurrency
+  debitMinor     Int           @default(0)
+  creditMinor    Int           @default(0)
+  journalEntry   JournalEntry  @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
+  account        LedgerAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  organisation   Organisation? @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+
+  @@index([accountId, currency])
+  @@index([organisationId, currency])
+  @@map("journal_lines")
 }

@@ -81,4 +81,24 @@ export class PesapalClient {
     if (!response.ok) throw new ServiceUnavailableException(data.error?.message || 'Unable to verify Pesapal transaction status.');
     return data;
   }
+  async requestRefund(input: { confirmationCode: string; amountMinor: number; username: string; remarks: string }): Promise<{ status?: string; message?: string }> {
+    const token = await this.token();
+    const response = await fetch(`${this.baseUrl}/api/Transactions/RefundRequest`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        confirmation_code: input.confirmationCode,
+        amount: (input.amountMinor / 100).toFixed(2),
+        username: input.username,
+        remarks: input.remarks.slice(0, 200),
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const data = await response.json() as { status?: string; message?: string; error?: { message?: string } };
+    if (!response.ok || data.status !== '200') {
+      throw new ServiceUnavailableException(data.error?.message || data.message || 'Pesapal rejected the refund request.');
+    }
+    return data;
+  }
+
 }

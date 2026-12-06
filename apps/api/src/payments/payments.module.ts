@@ -5,10 +5,11 @@ import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
 import { PesapalClient } from './pesapal.client';
 import { PesapalWebhookController } from './pesapal-webhook.controller';
+import { LedgerService } from '../finance/ledger.service';
 
 @Module({
   imports: [AuthModule],
   controllers: [PaymentsController, PesapalWebhookController, GateController],
-  providers: [PaymentsService, PesapalClient],
+  providers: [PaymentsService, PesapalClient, LedgerService],
 })
 export class PaymentsModule {}

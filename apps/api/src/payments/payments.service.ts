@@ -1,15 +1,16 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { EventStatus, OrderStatus, PaymentStatus, TicketStatus } from '@prisma/client';
+import { EventStatus, OrderStatus, PaymentStatus, RefundStatus, TicketStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { PesapalClient } from './pesapal.client';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { LedgerService } from '../finance/ledger.service';
 
 @Injectable()
 export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   private cleanupTimer?: NodeJS.Timeout;
-  constructor(private readonly prisma: PrismaService, private readonly pesapal: PesapalClient, private readonly config: ConfigService) {}
+  constructor(private readonly prisma: PrismaService, private readonly pesapal: PesapalClient, private readonly config: ConfigService, private readonly ledger: LedgerService) {}
 
   onModuleInit() {
     this.cleanupTimer = setInterval(() => { void this.expireStaleOrders().catch(() => undefined); }, 60_000);
@@ -94,7 +95,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     const order = await this.prisma.ticketOrder.findUnique({
       where: { reference },
       include: { items: { include: { ticketType: { select: { name: true } } } },
-        payments: { select: { status: true, providerStatus: true } },
+        payments: { select: { status: true, providerStatus: true } }, refundRequest: true,
         tickets: { select: { id: true, ticketCode: true, status: true, issuedAt: true } },
         event: { select: { title: true, slug: true, startsAt: true, venue: { select: { name: true, city: true } } } } },
     });
@@ -105,7 +106,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   async reconcilePesapal(trackingId: string, merchantReference: string) {
     const payment = await this.prisma.payment.findUnique({
       where: { providerReference: merchantReference },
-      include: { order: { include: { items: true } } },
+      include: { order: { include: { items: true, event: true } } },
     });
     if (!payment || payment.externalTrackingId !== trackingId) throw new NotFoundException('Payment reference not found.');
     const status = await this.pesapal.getStatus(trackingId);
@@ -121,8 +122,16 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       return { status: 'COMPLETED', reference: merchantReference };
     }
     if (status.status_code === 2 || status.status_code === 3) {
-      if (status.status_code === 3) await this.reversePayment(payment.id, status.payment_status_description || 'PAYMENT_REVERSED');
-      else await this.releaseOrder(payment.orderId, PaymentStatus.FAILED, status.payment_status_description || 'PAYMENT_FAILED');
+      if (status.status_code === 3) {
+        await this.reversePayment(payment.id, status.payment_status_description || 'PAYMENT_REVERSED');
+      } else {
+        const refund = await this.prisma.refundRequest.findUnique({ where: { paymentId: payment.id } });
+        if (refund && refund.status === RefundStatus.PROCESSING) {
+          await this.prisma.refundRequest.update({ where: { id: refund.id }, data: { status: RefundStatus.FAILED, providerStatus: status.payment_status_description || 'PROVIDER_REFUND_FAILED' } });
+        } else {
+          await this.releaseOrder(payment.orderId, PaymentStatus.FAILED, status.payment_status_description || 'PAYMENT_FAILED');
+        }
+      }
       return { status: status.status_code === 3 ? 'REVERSED' : 'FAILED', reference: merchantReference };
     }
     return { status: 'PENDING', reference: merchantReference };
@@ -195,7 +204,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
   private async markPaid(paymentId: string, confirmationCode?: string, paymentMethod?: string, providerStatus?: string) {
     await this.prisma.$transaction(async tx => {
-      const payment = await tx.payment.findUnique({ where: { id: paymentId }, include: { order: { include: { items: true } } } });
+      const payment = await tx.payment.findUnique({ where: { id: paymentId }, include: { order: { include: { items: true, event: true } } } });
       if (!payment) throw new NotFoundException('Payment not found.');
       const claimed = await tx.payment.updateMany({
         where: { id: paymentId, OR: [ { status: { in: [PaymentStatus.INITIATED, PaymentStatus.PENDING] } }, { status: PaymentStatus.FAILED, providerStatus: 'ORDER_EXPIRED' } ] },
@@ -208,10 +217,26 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         data: { status: OrderStatus.PAID, paidAt: now },
       });
       if (orderUpdate.count !== 1) {
-        await tx.ticketOrder.updateMany({ where: { id: payment.orderId, status: { in: [OrderStatus.EXPIRED, OrderStatus.CANCELLED] } }, data: { status: OrderStatus.REFUND_PENDING } });
+        const lateOrder = await tx.ticketOrder.findUnique({ where: { id: payment.orderId }, include: { event: true } });
+        const marked = await tx.ticketOrder.updateMany({
+          where: { id: payment.orderId, status: { in: [OrderStatus.EXPIRED, OrderStatus.CANCELLED] } },
+          data: { status: OrderStatus.REFUND_PENDING },
+        });
+        if (marked.count === 1 && lateOrder) {
+          await this.ledger.postLatePayment(tx, {
+            orderId: lateOrder.id, reference: lateOrder.reference, organisationId: lateOrder.event.organisationId,
+            currency: lateOrder.currency, grossMinor: lateOrder.totalMinor,
+          });
+        }
         await tx.auditEvent.create({ data: { action: 'LATE_PAYMENT_REQUIRES_REFUND', entityType: 'TicketOrder', entityId: payment.orderId } });
         return;
       }
+      await this.ledger.postTicketSale(tx, {
+        orderId: payment.orderId, reference: payment.order.reference,
+        organisationId: payment.order.event.organisationId, currency: payment.order.currency,
+        grossMinor: payment.order.totalMinor, commissionMinor: payment.order.commissionMinor,
+        netMinor: payment.order.organiserNetMinor,
+      });
       for (const line of payment.order.items) {
         for (let i = 0; i < line.quantity; i++) {
           await tx.ticket.create({ data: {
@@ -228,8 +253,9 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     await this.prisma.$transaction(async tx => {
       const payment = await tx.payment.findUnique({ where: { id: paymentId } });
       if (!payment) return;
-      const order = await tx.ticketOrder.findUnique({ where: { id: payment.orderId }, include: { items: true } });
+      const order = await tx.ticketOrder.findUnique({ where: { id: payment.orderId }, include: { items: true, event: true } });
       if (!order) return;
+      const refundRequest = await tx.refundRequest.findUnique({ where: { paymentId } });
       const changed = await tx.payment.updateMany({
         where: { id: paymentId, status: { in: [PaymentStatus.SUCCEEDED, PaymentStatus.PENDING, PaymentStatus.INITIATED] } },
         data: { status: PaymentStatus.REVERSED, providerStatus: reason },
@@ -242,10 +268,24 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         });
       } else if (order.status === OrderStatus.PAID) {
         await tx.ticketOrder.updateMany({ where: { id: order.id, status: OrderStatus.PAID }, data: { status: OrderStatus.REFUNDED } });
+        await this.ledger.postReversal(tx, {
+          orderId: order.id, reference: order.reference, organisationId: order.event.organisationId,
+          currency: order.currency, grossMinor: order.totalMinor, commissionMinor: order.commissionMinor,
+          netMinor: order.organiserNetMinor,
+        }, refundRequest ? 'REFUND' : 'PAYMENT_REVERSAL');
         await tx.ticket.updateMany({
           where: { orderId: payment.orderId, status: TicketStatus.VALID },
           data: { status: TicketStatus.REFUNDED },
         });
+      } else if (order.status === OrderStatus.REFUND_PENDING) {
+        await tx.ticketOrder.updateMany({ where: { id: order.id, status: OrderStatus.REFUND_PENDING }, data: { status: OrderStatus.REFUNDED } });
+        await this.ledger.postLatePaymentReversal(tx, {
+          orderId: order.id, reference: order.reference, organisationId: order.event.organisationId,
+          currency: order.currency, grossMinor: order.totalMinor,
+        });
+      }
+      if (refundRequest && (refundRequest.status === RefundStatus.APPROVED || refundRequest.status === RefundStatus.PROCESSING)) {
+        await tx.refundRequest.update({ where: { id: refundRequest.id }, data: { status: RefundStatus.COMPLETED, completedAt: new Date(), providerStatus: reason } });
       }
       await tx.auditEvent.create({ data: { action: 'PAYMENT_REVERSED_TICKETS_INVALIDATED', entityType: 'TicketOrder', entityId: payment.orderId } });
     });
