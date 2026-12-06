@@ -44,6 +44,15 @@ export class OrganisationsService {
     });
   }
 
+  async listMembers(userId: string, organisationId: string) {
+    await this.requireMembership(userId, organisationId);
+    return this.prisma.membership.findMany({
+      where: { organisationId, isActive: true },
+      include: { user: { select: { id: true, email: true, firstName: true, lastName: true, status: true } } },
+      orderBy: [{ role: 'asc' }, { createdAt: 'asc' }],
+    });
+  }
+
   async getMine(userId: string, organisationId: string) {
     await this.requireMembership(userId, organisationId);
     return this.prisma.organisation.findUnique({
