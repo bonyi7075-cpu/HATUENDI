@@ -95,7 +95,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     const order = await this.prisma.ticketOrder.findUnique({
       where: { reference },
       include: { items: { include: { ticketType: { select: { name: true } } } },
-        payments: { select: { status: true, providerStatus: true } }, refundRequest: true, refundRequest: true,
+        payments: { select: { status: true, providerStatus: true } }, refundRequest: true,
         tickets: { select: { id: true, ticketCode: true, status: true, issuedAt: true } },
         event: { select: { title: true, slug: true, startsAt: true, venue: { select: { name: true, city: true } } } } },
     });
