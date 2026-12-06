@@ -51,6 +51,32 @@ export class LedgerService {
     }});
   }
 
+  async postLatePayment(tx: Prisma.TransactionClient, input: { orderId: string; reference: string; organisationId: string; currency: EventCurrency; grossMinor: number }) {
+    const clearing = await this.account(tx, 'PSP_CLEARING', 'Payment provider clearing', LedgerAccountType.ASSET);
+    const refundPayable = await this.account(tx, 'REFUND_PAYABLE', 'Customer refund payable', LedgerAccountType.LIABILITY);
+    await tx.journalEntry.create({ data: {
+      reference: `LE-LATE-${input.reference}`, sourceType: 'LATE_PAYMENT', sourceId: input.orderId,
+      currency: input.currency, description: `Late payment awaiting refund ${input.reference}`,
+      lines: { create: [
+        { accountId: clearing.id, organisationId: input.organisationId, currency: input.currency, debitMinor: input.grossMinor, creditMinor: 0 },
+        { accountId: refundPayable.id, organisationId: input.organisationId, currency: input.currency, debitMinor: 0, creditMinor: input.grossMinor },
+      ] },
+    }});
+  }
+
+  async postLatePaymentReversal(tx: Prisma.TransactionClient, input: { orderId: string; reference: string; organisationId: string; currency: EventCurrency; grossMinor: number }) {
+    const clearing = await this.account(tx, 'PSP_CLEARING', 'Payment provider clearing', LedgerAccountType.ASSET);
+    const refundPayable = await this.account(tx, 'REFUND_PAYABLE', 'Customer refund payable', LedgerAccountType.LIABILITY);
+    await tx.journalEntry.create({ data: {
+      reference: `LE-LATE-REVERSAL-${input.reference}`, sourceType: 'LATE_PAYMENT_REVERSAL', sourceId: input.orderId,
+      currency: input.currency, description: `Late payment reversal ${input.reference}`,
+      lines: { create: [
+        { accountId: refundPayable.id, organisationId: input.organisationId, currency: input.currency, debitMinor: input.grossMinor, creditMinor: 0 },
+        { accountId: clearing.id, organisationId: input.organisationId, currency: input.currency, debitMinor: 0, creditMinor: input.grossMinor },
+      ] },
+    }});
+  }
+
   private async account(tx: Prisma.TransactionClient, accountCode: string, name: string, type: LedgerAccountType) {
     return tx.ledgerAccount.upsert({
       where: { accountCode },
