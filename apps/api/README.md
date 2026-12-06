@@ -27,6 +27,8 @@ The API listens on port 4000 by default.
 - POST /api/v1/auth/register — create an account and send an email verification link.
 - POST /api/v1/auth/verify-email — consume a one-time verification token.
 - POST /api/v1/auth/resend-verification — request a fresh verification link.
+- POST /api/v1/auth/forgot-password — request a password reset link (generic response prevents account enumeration).
+- POST /api/v1/auth/reset-password — consume a one-use, one-hour reset token, change the password and revoke all active sessions.
 - POST /api/v1/auth/login — issue a short-lived access token and rotating refresh token.
 - POST /api/v1/auth/refresh — rotate a refresh token; the previous token is invalidated.
 - POST /api/v1/auth/logout — revoke a refresh token.
