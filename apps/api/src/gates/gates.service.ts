@@ -12,7 +12,7 @@ export class GatesService {
   const event=ticket.category.event;
   if(event.status!==EventStatus.PUBLISHED) throw new ConflictException('Event is not active for admission.');
   const membership=await this.prisma.membership.findFirst({where:{userId,organisationId:event.organisationId,isActive:true}});
-  if(!membership||![MembershipRole.OWNER,MembershipRole.ADMIN,MembershipRole.EVENT_MANAGER,MembershipRole.GATE_STAFF].includes(membership.role)) throw new ForbiddenException('Gate staff membership required.');
+  if(!membership||(membership.role!==MembershipRole.OWNER&&membership.role!==MembershipRole.ADMIN&&membership.role!==MembershipRole.EVENT_MANAGER&&membership.role!==MembershipRole.GATE_STAFF)) throw new ForbiddenException('Gate staff membership required.');
   const now=new Date();
   const gateOpens=new Date(event.startsAt.getTime()-6*60*60*1000);
   if(now<gateOpens||now>event.endsAt) throw new ConflictException('Admission is outside the event check-in window.');
