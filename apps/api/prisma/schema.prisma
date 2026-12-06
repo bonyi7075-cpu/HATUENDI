@@ -104,7 +104,6 @@ model User {
   reviewedEvents          Event[] @relation("EventReviewer")
   ticketOrders            TicketOrder[]
   payments                Payment[]
-  ledgerTransactions      LedgerTransaction[]
   createdAt              DateTime                   @default(now())
   updatedAt              DateTime                   @updatedAt
 
