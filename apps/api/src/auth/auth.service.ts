@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { AuthSession, User, UserStatus } from '@prisma/client';
+import { User, UserStatus } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -76,7 +76,6 @@ export class AuthService {
     const now = new Date();
     const verification = await this.prisma.emailVerificationToken.findUnique({
       where: { tokenHash },
-      include: { user: true },
     });
 
     if (!verification || verification.consumedAt || verification.expiresAt <= now) {
@@ -91,10 +90,19 @@ export class AuthService {
       if (claimed.count !== 1) {
         throw new BadRequestException('Verification link is invalid or has expired.');
       }
-      await tx.user.update({
-        where: { id: verification.userId },
+
+      const activated = await tx.user.updateMany({
+        where: {
+          id: verification.userId,
+          status: UserStatus.PENDING_VERIFICATION,
+          emailVerifiedAt: null,
+        },
         data: { emailVerifiedAt: now, status: UserStatus.ACTIVE },
       });
+      if (activated.count !== 1) {
+        throw new BadRequestException('This account cannot be activated with this link.');
+      }
+
       await tx.emailVerificationToken.updateMany({
         where: { userId: verification.userId, id: { not: verification.id }, consumedAt: null },
         data: { consumedAt: now },
@@ -159,13 +167,18 @@ export class AuthService {
     });
     const now = new Date();
 
-    if (
-      !existing ||
-      existing.revokedAt ||
-      existing.expiresAt <= now ||
-      existing.user.status !== UserStatus.ACTIVE
-    ) {
+    if (!existing || existing.expiresAt <= now || existing.user.status !== UserStatus.ACTIVE) {
       throw new UnauthorizedException('Refresh token is invalid or expired.');
+    }
+
+    if (existing.revokedAt) {
+      if (existing.replacedBySessionId) {
+        await this.prisma.authSession.updateMany({
+          where: { userId: existing.userId, revokedAt: null },
+          data: { revokedAt: now },
+        });
+      }
+      throw new UnauthorizedException('Refresh token has already been used.');
     }
 
     const nextRawToken = randomBytes(32).toString('base64url');
