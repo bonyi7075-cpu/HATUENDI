@@ -67,6 +67,7 @@ All endpoints require a verified, active user access token in the `Authorization
 - POST `/api/v1/organisations` — create an organisation; the creator receives the OWNER membership.
 - GET `/api/v1/organisations/mine` — list organisations where the caller has an active membership.
 - GET `/api/v1/organisations/:organisationId` — view an organisation the caller belongs to.
+- GET `/api/v1/organisations/:organisationId/members` — list active organisation members for event staffing.
 - POST `/api/v1/organisations/:organisationId/verification` — submit verification document storage keys (OWNER or ADMIN only).
 - GET `/api/v1/admin/organisation-verifications/pending` — platform-admin queue.
 - POST `/api/v1/admin/organisation-verifications/:verificationId/review` — approve or reject a pending submission.
