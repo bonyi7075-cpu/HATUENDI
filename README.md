@@ -53,7 +53,7 @@ npm install
 npm run dev
 ```
 
-The Vite site runs at `http://localhost:5173`. The root `.env.example` points `VITE_API_BASE_URL` at `http://localhost:4000/api/v1`. The API `.env` defaults its `CORS_ORIGINS` and `APP_BASE_URL` to `http://localhost:5173`.
+The Vite site runs at `http://localhost:3000`. The root `.env.example` points `VITE_API_BASE_URL` at `http://localhost:4000/api/v1`. The API `.env` defaults its `CORS_ORIGINS` and `APP_BASE_URL` to `http://localhost:3000`.
 
 ### 3. Configure payment sandbox
 
