@@ -1,6 +1,6 @@
 import React from 'react';
 import { Ticket } from 'lucide-react';
-import { TICKETS_HREF, TICKETS_LIVE, TICKET_TIERS, isExternal } from '../site/siteConfig';
+import { API_BASE, TICKETS_HREF, TICKETS_LIVE, TICKETS_URL, TICKET_TIERS, isExternal } from '../site/siteConfig';
 import { Reveal } from '../site/effects';
 
 export const Tickets: React.FC = () => (
@@ -14,10 +14,10 @@ export const Tickets: React.FC = () => (
             <Ticket className="h-10 w-10" aria-hidden="true" />
             <h2 className="mt-5 font-display text-4xl font-extrabold tracking-tight sm:text-6xl text-balance">Be there. Get your ticket.</h2>
             <p className="mt-4 text-lg font-medium">
-              {TICKETS_LIVE ? 'Tickets are on sale now. Secure your spot before they go.' : 'Online ticket sales open soon. Join the list and we will tell you first.'}
+              {TICKETS_URL ? 'Tickets are on sale now. Secure your spot before they go.' : API_BASE ? 'Choose a published event and secure your ticket online.' : 'Online ticket sales open soon. Join the list and we will tell you first.'}
             </p>
             <a href={TICKETS_LIVE ? TICKETS_HREF : '#contact'} data-magnetic {...(isExternal(TICKETS_HREF) && TICKETS_LIVE ? { target: '_blank', rel: 'noopener noreferrer' } : {})} className="mt-8 inline-block rounded-full bg-ink px-8 py-4 text-lg font-semibold text-bg shadow-lg transition-colors hover:bg-ink/90">
-              {TICKETS_LIVE ? 'Get tickets' : 'Join the list'}
+              {TICKETS_URL ? 'Get tickets' : API_BASE ? 'Browse tickets' : 'Join the list'}
             </a>
           </div>
         </div>
