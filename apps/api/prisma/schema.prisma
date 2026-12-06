@@ -1,0 +1,143 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+}
+
+enum OrganisationStatus {
+  PENDING_VERIFICATION
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+enum MembershipRole {
+  OWNER
+  ADMIN
+  EVENT_MANAGER
+  FINANCE
+  GATE_STAFF
+}
+
+enum VerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id                String         @id @default(cuid()) @db.VarChar(30)
+  email             String         @unique @db.VarChar(320)
+  passwordHash      String         @db.VarChar(255)
+  firstName         String         @db.VarChar(100)
+  lastName          String         @db.VarChar(100)
+  phone             String?        @db.VarChar(30)
+  status            UserStatus     @default(PENDING_VERIFICATION)
+  emailVerifiedAt   DateTime?
+  lastLoginAt       DateTime?
+  memberships       Membership[]
+  verificationCases OrganisationVerification[] @relation("VerificationSubmitter")
+  reviews           OrganisationVerification[] @relation("VerificationReviewer")
+  sessions          AuthSession[]
+  auditEvents       AuditEvent[]
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  @@index([status, createdAt])
+  @@map("users")
+}
+
+model Organisation {
+  id                 String               @id @default(cuid()) @db.VarChar(30)
+  legalName          String               @db.VarChar(200)
+  displayName        String               @db.VarChar(160)
+  slug               String               @unique @db.VarChar(180)
+  registrationNumber String?              @db.VarChar(100)
+  countryCode        String               @default("KE") @db.Char(2)
+  status             OrganisationStatus   @default(PENDING_VERIFICATION)
+  memberships        Membership[]
+  verificationCases  OrganisationVerification[]
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  @@index([status, createdAt])
+  @@map("organisations")
+}
+
+model Membership {
+  id             String         @id @default(cuid()) @db.VarChar(30)
+  userId         String         @db.VarChar(30)
+  organisationId String         @db.VarChar(30)
+  role           MembershipRole @default(EVENT_MANAGER)
+  isActive       Boolean        @default(true)
+  user           User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  organisation   Organisation   @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@unique([userId, organisationId])
+  @@index([organisationId, role, isActive])
+  @@map("memberships")
+}
+
+model OrganisationVerification {
+  id                    String             @id @default(cuid()) @db.VarChar(30)
+  organisationId        String             @db.VarChar(30)
+  submittedByUserId     String             @db.VarChar(30)
+  reviewedByUserId      String?            @db.VarChar(30)
+  status                VerificationStatus @default(PENDING)
+  registrationDocument  String?            @db.VarChar(500)
+  supportingDocuments   Json?
+  reviewNotes           String?            @db.VarChar(2000)
+  submittedAt           DateTime           @default(now())
+  reviewedAt            DateTime?
+  organisation          Organisation       @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  submittedBy           User               @relation("VerificationSubmitter", fields: [submittedByUserId], references: [id], onDelete: Restrict)
+  reviewedBy            User?              @relation("VerificationReviewer", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([status, submittedAt])
+  @@index([organisationId, submittedAt])
+  @@map("organisation_verifications")
+}
+
+model AuthSession {
+  id                  String    @id @default(cuid()) @db.VarChar(30)
+  userId              String    @db.VarChar(30)
+  refreshTokenHash    String    @unique @db.VarChar(255)
+  expiresAt           DateTime
+  revokedAt           DateTime?
+  replacedBySessionId String?   @db.VarChar(30)
+  ipAddress           String?   @db.VarChar(64)
+  userAgent           String?   @db.VarChar(500)
+  user                User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  createdAt           DateTime  @default(now())
+
+  @@index([userId, revokedAt, expiresAt])
+  @@map("auth_sessions")
+}
+
+model AuditEvent {
+  id          String   @id @default(cuid()) @db.VarChar(30)
+  actorUserId String?  @db.VarChar(30)
+  action      String   @db.VarChar(120)
+  entityType  String   @db.VarChar(100)
+  entityId    String   @db.VarChar(80)
+  metadata    Json?
+  ipAddress   String?  @db.VarChar(64)
+  userAgent   String?  @db.VarChar(500)
+  actor       User?    @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  createdAt   DateTime @default(now())
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("audit_events")
+}
