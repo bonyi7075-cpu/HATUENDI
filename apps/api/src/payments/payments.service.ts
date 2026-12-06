@@ -262,7 +262,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       } else if (order.status === OrderStatus.REFUND_PENDING) {
         await tx.ticketOrder.updateMany({ where: { id: order.id, status: OrderStatus.REFUND_PENDING }, data: { status: OrderStatus.REFUNDED } });
       }
-      if (refundRequest && [RefundStatus.APPROVED, RefundStatus.PROCESSING].includes(refundRequest.status)) {
+      if (refundRequest && (refundRequest.status === RefundStatus.APPROVED || refundRequest.status === RefundStatus.PROCESSING)) {
         await tx.refundRequest.update({ where: { id: refundRequest.id }, data: { status: RefundStatus.COMPLETED, completedAt: new Date(), providerStatus: reason } });
       }
       await tx.auditEvent.create({ data: { action: 'PAYMENT_REVERSED_TICKETS_INVALIDATED', entityType: 'TicketOrder', entityId: payment.orderId } });
