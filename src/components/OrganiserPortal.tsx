@@ -209,12 +209,12 @@ export const OrganiserPortal: React.FC = () => {
           {organisations.find(o => o.id === organisationId)?.status !== 'VERIFIED' && <section className="mt-6 rounded-2xl border border-amber-300 bg-amber-50 p-5">
             <div className="flex items-center gap-2 font-semibold text-amber-950"><ShieldCheck className="h-5 w-5" />Organisation verification · {organisations.find(o => o.id === organisationId)?.status}</div>
             {organisationDetails?.verificationCases?.[0] && <p className="mt-2 text-sm text-amber-900">Latest submission: {organisationDetails.verificationCases[0].status} · document scan: {organisationDetails.verificationCases[0].documentScanStatus}</p>}
-            <form onSubmit={submitVerificationDocuments} className="mt-4 grid gap-3 sm:grid-cols-2">
+            {(!organisationDetails?.verificationCases?.[0] || organisationDetails.verificationCases[0].status !== 'PENDING' || organisationDetails.verificationCases[0].documentScanStatus === 'INFECTED') ? <form onSubmit={submitVerificationDocuments} className="mt-4 grid gap-3 sm:grid-cols-2">
               <label className="text-sm font-semibold text-amber-950">Registration certificate (PDF/JPEG/PNG)<input name="registrationDocument" type="file" required accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" className="mt-2 block w-full rounded-xl border border-amber-300 bg-white p-3 text-sm" /></label>
               <label className="text-sm font-semibold text-amber-950">Supporting documents (optional)<input name="supportingDocuments" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" className="mt-2 block w-full rounded-xl border border-amber-300 bg-white p-3 text-sm" /></label>
               <p className="text-xs text-amber-900 sm:col-span-2">Maximum 10 MB per file. Files are uploaded to private storage; only an external malware scanner can mark them clean. Do not upload personal documents unrelated to organisation verification.</p>
               <button disabled={busy} className={button + ' sm:col-span-2'}>Upload and submit for verification</button>
-            </form>
+            </form> : <p className="mt-4 text-sm text-amber-900">This submission is awaiting malware scan or administrator review. You can upload replacement documents if the scanner quarantines the current submission.</p>}
           </section>}
           {summary && <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-2xl bg-white p-5"><p className="text-sm text-muted">Paid orders</p><p className="mt-2 font-display text-2xl font-bold text-ink">{summary.paidOrders}</p></div>
