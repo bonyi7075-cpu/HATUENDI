@@ -20,10 +20,22 @@ export class FinanceService {
     if (order.event.startsAt <= new Date()) throw new ConflictException('Refund requests must be submitted before the event starts.');
     const payment = order.payments[0];
     if (!payment?.confirmationCode) throw new ConflictException('The provider has not supplied a refundable payment confirmation.');
-    const request = await this.prisma.refundRequest.create({ data: {
-      orderId: order.id, paymentId: payment.id, requestedByUserId: userId,
-      amountMinor: order.totalMinor, reason: reason.trim(),
-    }});
+    const existing = await this.prisma.refundRequest.findUnique({ where: { orderId: order.id } });
+    let request;
+    if (existing) {
+      const reopened = await this.prisma.refundRequest.updateMany({
+        where: { id: existing.id, status: { in: [RefundStatus.REJECTED, RefundStatus.FAILED] } },
+        data: { status: RefundStatus.REQUESTED, reason: reason.trim(), amountMinor: order.totalMinor,
+          reviewedByUserId: null, reviewNotes: null, providerStatus: null, submittedAt: null, completedAt: null },
+      });
+      if (reopened.count !== 1) throw new ConflictException('A refund request is already active or completed for this order.');
+      request = await this.prisma.refundRequest.findUniqueOrThrow({ where: { id: existing.id } });
+    } else {
+      request = await this.prisma.refundRequest.create({ data: {
+        orderId: order.id, paymentId: payment.id, requestedByUserId: userId,
+        amountMinor: order.totalMinor, reason: reason.trim(),
+      }});
+    }
     await this.prisma.auditEvent.create({ data: { actorUserId: userId, action: 'REFUND_REQUESTED', entityType: 'RefundRequest', entityId: request.id } });
     return { id: request.id, status: request.status, amountMinor: request.amountMinor, currency: order.currency };
   }
@@ -90,6 +102,7 @@ export class FinanceService {
           paidAt: { gte: start, lt: end },
           event: { organisationId },
           settlementLine: null,
+          OR: [{ refundRequest: null }, { refundRequest: { is: { status: { in: [RefundStatus.REJECTED, RefundStatus.FAILED] } } } }],
         },
         select: { id: true, totalMinor: true, commissionMinor: true, organiserNetMinor: true },
         orderBy: { paidAt: 'asc' },
@@ -143,12 +156,15 @@ export class FinanceService {
 
   async reviewSettlement(reviewerId: string, settlementId: string, dto: ReviewFinanceDto) {
     const next = dto.decision === 'APPROVE' ? SettlementStatus.APPROVED : SettlementStatus.REJECTED;
-    const changed = await this.prisma.settlementBatch.updateMany({
-      where: { id: settlementId, status: SettlementStatus.REQUESTED },
-      data: { status: next, reviewedByUserId: reviewerId, reviewNotes: dto.notes || null },
+    await this.prisma.$transaction(async tx => {
+      const changed = await tx.settlementBatch.updateMany({
+        where: { id: settlementId, status: SettlementStatus.REQUESTED },
+        data: { status: next, reviewedByUserId: reviewerId, reviewNotes: dto.notes || null },
+      });
+      if (changed.count !== 1) throw new ConflictException('Settlement not found or already reviewed.');
+      if (next === SettlementStatus.REJECTED) await tx.settlementLine.deleteMany({ where: { settlementId } });
+      await tx.auditEvent.create({ data: { actorUserId: reviewerId, action: dto.decision === 'APPROVE' ? 'SETTLEMENT_APPROVED' : 'SETTLEMENT_REJECTED', entityType: 'SettlementBatch', entityId: settlementId } });
     });
-    if (changed.count !== 1) throw new ConflictException('Settlement not found or already reviewed.');
-    await this.prisma.auditEvent.create({ data: { actorUserId: reviewerId, action: dto.decision === 'APPROVE' ? 'SETTLEMENT_APPROVED' : 'SETTLEMENT_REJECTED', entityType: 'SettlementBatch', entityId: settlementId } });
     return { id: settlementId, status: next };
   }
 
