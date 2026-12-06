@@ -20,6 +20,7 @@ export class OperationsController {
   @Get('run-of-show') runOfShow(@Req() req: AuthRequest, @Param('eventId') id: string) { return this.operations.listRunOfShow(req.user.sub, id); }
   @Post('run-of-show') createRunOfShow(@Req() req: AuthRequest, @Param('eventId') id: string, @Body() dto: CreateRunOfShowItemDto) { return this.operations.createRunOfShowItem(req.user.sub, id, dto); }
   @Patch('run-of-show/:itemId') updateRunOfShow(@Req() req: AuthRequest, @Param('eventId') id: string, @Param('itemId') itemId: string, @Body() dto: UpdateRunOfShowItemDto) { return this.operations.updateRunOfShowItem(req.user.sub, id, itemId, dto); }
+  @Post('staff/:assignmentId/revoke') revokeStaff(@Req() req: AuthRequest, @Param('eventId') id: string, @Param('assignmentId') assignmentId: string) { return this.operations.revokeStaff(req.user.sub, id, assignmentId); }
   @Get('staff') staff(@Req() req: AuthRequest, @Param('eventId') id: string) { return this.operations.listStaff(req.user.sub, id); }
   @Post('staff') assignStaff(@Req() req: AuthRequest, @Param('eventId') id: string, @Body() dto: AssignEventStaffDto) { return this.operations.assignStaff(req.user.sub, id, dto); }
   @Get('incidents') incidents(@Req() req: AuthRequest, @Param('eventId') id: string) { return this.operations.listIncidents(req.user.sub, id); }
