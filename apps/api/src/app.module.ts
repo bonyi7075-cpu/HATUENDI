@@ -5,6 +5,7 @@ import { AuthModule } from './auth/auth.module';
 import { HealthModule } from './health/health.module';
 import { OrganisationsModule } from './organisations/organisations.module';
 import { EventsModule } from './events/events.module';
+import { PaymentsModule } from './payments/payments.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
@@ -16,6 +17,12 @@ import { PrismaModule } from './prisma/prisma.module';
         PORT: Joi.number().port().default(4000),
         CORS_ORIGINS: Joi.string().default('http://localhost:3000'),
         HATUENDI_ADMIN_USER_IDS: Joi.string().default(''),
+        PESAPAL_ENV: Joi.string().valid('sandbox', 'live').default('sandbox'),
+        PESAPAL_CONSUMER_KEY: Joi.string().optional(),
+        PESAPAL_CONSUMER_SECRET: Joi.string().optional(),
+        PESAPAL_IPN_ID: Joi.string().guid().optional(),
+        PUBLIC_API_URL: Joi.string().uri().optional(),
+        TICKET_QR_SECRET: Joi.string().min(32).optional(),
         DATABASE_URL: Joi.string().uri({ scheme: ['postgres', 'postgresql'] }).required(),
         JWT_ACCESS_SECRET: Joi.string().min(32).required(),
         APP_BASE_URL: Joi.string().uri().default('http://localhost:3000'),
@@ -36,6 +43,7 @@ import { PrismaModule } from './prisma/prisma.module';
     AuthModule,
     OrganisationsModule,
     EventsModule,
+    PaymentsModule,
     HealthModule,
   ],
 })
