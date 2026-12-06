@@ -74,3 +74,16 @@ All endpoints require a verified, active user access token in the `Authorization
 Platform administration is restricted by the server-side `HATUENDI_ADMIN_USER_IDS` comma-separated allowlist. Populate it with trusted, verified operator user IDs in the deployment secret/configuration store; do not expose it to clients. The organisation verification API accepts private object-storage keys, not public URLs. A private upload service, malware scanning, retention policy and signed-download workflow must be configured before accepting real identity documents. Do not store identity documents in a public bucket.
 
 Organisation verification is separate from account email verification. Approval changes the organisation status to VERIFIED; rejection records reviewer notes and marks the organisation REJECTED. All create, submit and review actions are written to the audit log.
+
+## Event creation and approval
+
+- POST `/api/v1/events/organisations/:organisationId` — create a draft for a verified organisation (OWNER, ADMIN or EVENT_MANAGER).
+- GET `/api/v1/events/organisations/:organisationId/mine` — list that organisation's events.
+- GET `/api/v1/events/:eventId/mine` — retrieve an event with membership access.
+- POST `/api/v1/events/:eventId/submit` — submit a draft or rejected event for platform review.
+- GET `/api/v1/admin/events/pending` — platform-admin review queue.
+- POST `/api/v1/admin/events/:eventId/review` — approve or reject a pending event.
+- POST `/api/v1/events/:eventId/publish` — publish an approved event.
+- GET `/api/v1/events/upcoming?city=Nairobi` — public listing of published upcoming events.
+
+Event dates are stored as UTC instants; the timezone field preserves the organiser's intended display timezone. Event creation requires a verified organisation. Ticket inventory and checkout are deliberately separate milestones and are not implied by event publication.
