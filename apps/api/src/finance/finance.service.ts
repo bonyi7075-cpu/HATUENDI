@@ -153,7 +153,7 @@ export class FinanceService {
 
   async listPendingSettlements() {
     return this.prisma.settlementBatch.findMany({
-      where: { status: SettlementStatus.REQUESTED },
+      where: { status: { in: [SettlementStatus.REQUESTED, SettlementStatus.APPROVED] } },
       include: { organisation: { select: { id: true, displayName: true, countryCode: true } },
         requestedBy: { select: { id: true, email: true, firstName: true, lastName: true } }, lines: true },
       orderBy: { createdAt: 'asc' },
