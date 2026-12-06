@@ -100,6 +100,6 @@ Implementation is organised as stacked draft pull requests. Review and merge the
 9. [#12 Finance, refunds and settlements](https://github.com/bonyi7075-cpu/HATUENDI/pull/12)
 10. [#14 Event operations and safety coordination](https://github.com/bonyi7075-cpu/HATUENDI/pull/14)
 11. [#13 Organiser and admin portals](https://github.com/bonyi7075-cpu/HATUENDI/pull/13)
-12. Private verification storage, malware scanning and gate scanner — pull request to be opened after CI passes.
+12. [#15 Private verification storage, ClamAV scanning and gate QR scanner](https://github.com/bonyi7075-cpu/HATUENDI/pull/15)
 
 **This repository is not yet a production deployment.** Cloud resources, DNS, live Pesapal merchant credentials, verified email sender, object-storage bucket, scanner service, production secrets, backups, monitoring, legal policies and end-to-end acceptance testing require authorised setup. Do not accept real payments or sell public tickets until those launch gates are complete.
