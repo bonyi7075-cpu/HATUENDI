@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import * as Joi from 'joi';
 import { AuthModule } from './auth/auth.module';
 import { HealthModule } from './health/health.module';
+import { OrganisationsModule } from './organisations/organisations.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
@@ -13,6 +14,7 @@ import { PrismaModule } from './prisma/prisma.module';
         NODE_ENV: Joi.string().valid('development', 'test', 'staging', 'production').default('development'),
         PORT: Joi.number().port().default(4000),
         CORS_ORIGINS: Joi.string().default('http://localhost:3000'),
+        HATUENDI_ADMIN_USER_IDS: Joi.string().default(''),
         DATABASE_URL: Joi.string().uri({ scheme: ['postgres', 'postgresql'] }).required(),
         JWT_ACCESS_SECRET: Joi.string().min(32).required(),
         APP_BASE_URL: Joi.string().uri().default('http://localhost:3000'),
@@ -31,6 +33,7 @@ import { PrismaModule } from './prisma/prisma.module';
     }),
     PrismaModule,
     AuthModule,
+    OrganisationsModule,
     HealthModule,
   ],
 })
