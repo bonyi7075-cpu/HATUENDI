@@ -5,6 +5,7 @@
 - Passwords use Argon2id.
 - Email verification is required before login.
 - Access JWTs are short-lived (15 minutes).
+- Password reset uses a one-hour, single-use token stored only as a SHA-256 hash; successful reset revokes all active sessions.
 - Refresh tokens are opaque, one-use, rotated and stored as SHA-256 hashes in the database.
 - Browser sessions use HttpOnly, SameSite=Lax refresh cookies; Secure is enabled outside development/test. Refresh and logout endpoints validate the request Origin.
 - Platform administration is deny-by-default and uses the server-side `HATUENDI_ADMIN_USER_IDS` allowlist.
