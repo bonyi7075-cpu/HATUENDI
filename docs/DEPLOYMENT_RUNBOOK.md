@@ -48,7 +48,7 @@ Set `VITE_API_BASE_URL` at frontend build time to the public API origin plus `/a
 
 1. Create separate development, staging and production cloud accounts/projects.
 2. Create the RDS PostgreSQL instance in private subnets; enable encryption, backups and deletion protection.
-3. Provision the private document bucket with public access blocked, versioning, lifecycle policies and CORS restricted to the web origin. Deploy a malware-scanning worker that scans every uploaded document and calls the authenticated HATUENDI scan-result callback. Do not approve real identity documents until this worker, retries and alerts are live.
+3. Provision the private document bucket with public access blocked, versioning, lifecycle policies and CORS restricted to the web origin. Deploy the included ClamAV scanner worker from `apps/scanner` and verify it scans every uploaded document and calls the authenticated HATUENDI scan-result callback. Do not approve real identity documents until this worker, retries and alerts are live.
 4. Build and publish a versioned API container image from a reviewed commit.
 5. Configure API secrets and environment variables.
 6. Run `npm run prisma:migrate:deploy` as a one-off release job before rolling out API tasks.
