@@ -9,7 +9,7 @@ export class EmailService {
 
   async sendVerificationEmail(email: string, token: string): Promise<void> {
     const provider = this.config.get<string>('EMAIL_PROVIDER', 'console');
-    const baseUrl = this.config.get<string>('APP_BASE_URL', 'http://localhost:3000');
+    const baseUrl = this.config.get<string>('APP_BASE_URL', 'http://localhost:5173');
     const verificationUrl = new URL('/verify-email', baseUrl);
     verificationUrl.searchParams.set('token', token);
 
