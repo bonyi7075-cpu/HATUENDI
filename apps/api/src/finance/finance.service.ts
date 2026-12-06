@@ -21,7 +21,7 @@ export class FinanceService {
     const payment = order.payments[0];
     if (!payment?.confirmationCode) throw new ConflictException('The provider has not supplied a refundable payment confirmation.');
     const existing = await this.prisma.refundRequest.findUnique({ where: { orderId: order.id } });
-    let request;
+    let request: { id: string; status: RefundStatus; amountMinor: number };
     if (existing) {
       const reopened = await this.prisma.refundRequest.updateMany({
         where: { id: existing.id, status: { in: [RefundStatus.REJECTED, RefundStatus.FAILED] } },
