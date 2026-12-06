@@ -90,3 +90,24 @@ Event creation is restricted to active event-management members of a VERIFIED or
 - GET `/api/v1/public/events/:slug` — public event details.
 
 Ticket prices are stored as integer minor currency units (KES cents or USD cents); the API does not use floating-point money. This milestone defines ticket categories and inventory but does not yet process payments or issue tickets. Payment provider callbacks, ticket reservation/expiry, anti-oversell concurrency controls and QR admission are separate milestones.
+
+## Ticket checkout, payments and gate admission
+
+Ticket checkout is authenticated. Prices are calculated on the server from published event ticket categories; clients cannot submit ticket prices or commission values. Inventory is reserved transactionally to prevent overselling. Orders expire after 15 minutes, and the API releases reservations from expired orders.
+
+The platform commission is fixed at 10% per ticket (1,000 basis points). The order stores gross ticket value, commission and organiser net separately. Money is stored as integer minor units (cents) for both KES and USD.
+
+- POST `/api/v1/payments/orders` — reserve ticket inventory and create a Pesapal hosted checkout.
+- GET `/api/v1/payments/orders/:reference` — read the authenticated buyer's order status.
+- GET `/api/v1/tickets/mine` — list purchased tickets and signed QR payloads.
+- POST `/api/v1/gate/events/:eventId/scan` — validate and atomically redeem a ticket for authorised organisation gate staff, owners or admins.
+- POST `/api/v1/payments/pesapal/ipn` — Pesapal IPN endpoint; register this exact public HTTPS URL as a POST IPN in the Pesapal merchant portal and set the returned ID as `PESAPAL_IPN_ID`.
+- GET `/api/v1/payments/pesapal/callback` — browser return URL; the server reconciles status and redirects to the configured app checkout result page.
+
+### Payment and production configuration
+
+Configure `PESAPAL_ENV`, `PESAPAL_CONSUMER_KEY`, `PESAPAL_CONSUMER_SECRET`, `PESAPAL_IPN_ID`, `PUBLIC_API_URL`, and a stable `TICKET_QR_SECRET` of at least 32 characters using a secret manager. Pesapal's hosted checkout displays the methods enabled for the merchant account. Confirm card/mobile-money methods and KES/USD acceptance with Pesapal before enabling live sales. The sandbox is the default.
+
+The IPN and browser callback are treated only as notifications. HATUENDI queries Pesapal's transaction-status endpoint and checks merchant reference, amount and currency before issuing tickets. A late payment for an expired reservation is moved to `REFUND_PENDING` and does not issue tickets. Payment reversals invalidate tickets. A scheduled worker in the API expires reservations; production deployments must keep at least one worker instance running and monitor failed expiry jobs.
+
+QR tokens are HMAC-signed and are not stored in plaintext. Keep `TICKET_QR_SECRET` stable; rotating it invalidates previously issued QR payloads unless a key-version migration is implemented. Do not put provider secrets or QR signing keys in client applications.
