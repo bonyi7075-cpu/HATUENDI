@@ -30,9 +30,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
     const reference = `HT-${randomBytes(12).toString('hex').toUpperCase()}`;
     const expiresAt = new Date(Date.now() + 15 * 60_000);
-    let order: { id: string; reference: string; totalMinor: number; currency: 'KES' | 'USD'; event: { title: string }; } | null = null;
-
-    await this.prisma.$transaction(async tx => {
+    const order = await this.prisma.$transaction(async tx => {
       let totalMinor = 0;
       let commissionMinor = 0;
       const lines: Array<{ ticketTypeId: string; quantity: number; unitPriceMinor: number; lineTotalMinor: number }> = [];
@@ -63,10 +61,10 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           payments: { create: { provider: 'PESAPAL', amountMinor: totalMinor, currency: event.currency, providerReference: reference } },
         },
       });
-      order = { id: created.id, reference, totalMinor, currency: event.currency, event: { title: event.title } };
+      return { id: created.id, reference, totalMinor, currency: event.currency, event: { title: event.title } };
     });
 
-    if (!order) throw new ServiceUnavailableException('Unable to create ticket order.');
+    
     if (order.totalMinor <= 0) { await this.releaseOrder(order.id, PaymentStatus.FAILED, 'ZERO_VALUE_ORDER'); throw new ConflictException('Paid checkout requires a positive order total.'); }
     const ipnId = this.config.get<string>('PESAPAL_IPN_ID');
     const publicApi = this.config.get<string>('PUBLIC_API_URL');
