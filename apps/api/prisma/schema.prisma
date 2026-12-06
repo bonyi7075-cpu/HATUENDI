@@ -254,6 +254,7 @@ model Event {
   artists        EventArtist[]
   ticketTypes    TicketType[]
   ticketOrders   TicketOrder[]
+  tickets        Ticket[]
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
