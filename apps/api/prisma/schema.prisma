@@ -38,6 +38,21 @@ enum EventStatus {
   COMPLETED
 }
 
+enum TicketOrderStatus {
+  PENDING_PAYMENT
+  PAID
+  EXPIRED
+  CANCELLED
+  REFUNDED
+}
+
+enum TicketStatus {
+  ISSUED
+  USED
+  VOIDED
+  REFUNDED
+}
+
 enum EventCurrency {
   KES
   USD
@@ -67,6 +82,7 @@ model User {
   auditEvents            AuditEvent[]
   createdEvents           Event[]
   reviewedEvents          Event[] @relation("EventReviewer")
+  ticketOrders            TicketOrder[]
   createdAt              DateTime                   @default(now())
   updatedAt              DateTime                   @updatedAt
 
@@ -201,6 +217,7 @@ model Event {
   organisation    Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
   createdBy       User          @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
   reviewedBy      User?         @relation("EventReviewer", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+  ticketCategories TicketCategory[]
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
@@ -208,4 +225,75 @@ model Event {
   @@index([organisationId, status, startsAt])
   @@index([city, startsAt])
   @@map("events")
+}
+
+
+model TicketCategory {
+  id                String   @id @default(cuid()) @db.VarChar(30)
+  eventId           String   @db.VarChar(30)
+  name              String   @db.VarChar(100)
+  description       String?  @db.VarChar(500)
+  priceMinor        Int
+  currency          EventCurrency
+  totalQuantity     Int
+  availableQuantity Int
+  maxPerOrder       Int      @default(10)
+  salesStartAt      DateTime?
+  salesEndAt        DateTime?
+  isActive          Boolean  @default(true)
+  event             Event    @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  orderItems        TicketOrderItem[]
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  @@unique([eventId, name])
+  @@index([eventId, isActive])
+  @@map("ticket_categories")
+}
+
+model TicketOrder {
+  id             String            @id @default(cuid()) @db.VarChar(30)
+  reference      String            @unique @db.VarChar(40)
+  userId         String            @db.VarChar(30)
+  buyerEmail     String            @db.VarChar(320)
+  buyerPhone     String            @db.VarChar(30)
+  currency       EventCurrency
+  totalMinor     Int
+  status         TicketOrderStatus @default(PENDING_PAYMENT)
+  expiresAt      DateTime
+  paidAt         DateTime?
+  user           User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  items          TicketOrderItem[]
+  tickets        Ticket[]
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  @@index([status, expiresAt])
+  @@index([userId, createdAt])
+  @@map("ticket_orders")
+}
+
+model TicketOrderItem {
+  id             String         @id @default(cuid()) @db.VarChar(30)
+  orderId        String         @db.VarChar(30)
+  categoryId     String         @db.VarChar(30)
+  quantity       Int
+  unitPriceMinor Int
+  lineTotalMinor Int
+  order          TicketOrder    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  category       TicketCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  @@index([categoryId])
+  @@map("ticket_order_items")
+}
+
+model Ticket {
+  id           String       @id @default(cuid()) @db.VarChar(30)
+  orderId      String       @db.VarChar(30)
+  ticketCode   String       @unique @db.VarChar(40)
+  qrTokenHash  String       @unique @db.VarChar(64)
+  attendeeName String       @db.VarChar(200)
+  status       TicketStatus @default(ISSUED)
+  checkedInAt  DateTime?
+  order        TicketOrder  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  createdAt    DateTime     @default(now())
+  @@index([orderId, status])
+  @@map("tickets")
 }
