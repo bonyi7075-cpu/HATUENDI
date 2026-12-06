@@ -1,0 +1,29 @@
+services:
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    expose:
+      - "3310"
+    volumes:
+      - clamav-signatures:/var/lib/clamav
+    healthcheck:
+      test: ["CMD-SHELL", "clamdscan --ping 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+  verification-scanner:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      clamav:
+        condition: service_healthy
+    environment:
+      API_BASE_URL: ${API_BASE_URL}
+      DOCUMENT_SCANNER_WEBHOOK_SECRET: ${DOCUMENT_SCANNER_WEBHOOK_SECRET}
+      CLAMD_HOST: clamav
+      CLAMD_PORT: "3310"
+      POLL_INTERVAL_MS: "30000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+volumes:
+  clamav-signatures:
