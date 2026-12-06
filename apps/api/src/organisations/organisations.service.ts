@@ -140,7 +140,7 @@ export class OrganisationsService {
   }
 
   async claimPendingDocumentScans(batchSize = 10) {
-    const staleBefore = new Date(Date.now() - 10 * 60 * 1000);
+    const staleBefore = new Date(Date.now() - 30 * 60 * 1000);
     const candidates = await this.prisma.organisationVerification.findMany({
       where: {
         status: VerificationStatus.PENDING,
@@ -163,7 +163,7 @@ export class OrganisationsService {
       const supporting = Array.isArray(submission.supportingDocuments)
         ? submission.supportingDocuments.filter((value): value is string => typeof value === 'string') : [];
       const keys = [submission.registrationDocument, ...supporting].filter((key): key is string => !!key);
-      claimed.push({ verificationId: submission.id, documents: keys.map(key => ({ key, downloadUrl: this.storage.createReadUrl(key).downloadUrl })) });
+      claimed.push({ verificationId: submission.id, documents: keys.map(key => ({ key, downloadUrl: this.storage.createScannerReadUrl(key).downloadUrl })) });
     }
     return claimed;
   }
