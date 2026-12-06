@@ -3,7 +3,7 @@ import { ArrowLeft, Building2, CalendarDays, CheckCircle2, ClipboardList, LogOut
 import { API_BASE } from '../site/siteConfig';
 
 type User = { id: string; email: string; firstName: string; lastName: string };
-type Organisation = { id: string; displayName: string; legalName: string; status: string; countryCode: string };
+type Organisation = { id: string; displayName: string; legalName: string; status: string; countryCode: string; verificationCases?: { id: string; status: string; documentScanStatus: string; submittedAt: string; reviewNotes?: string }[] };
 type OrgEvent = { id: string; title: string; slug: string; status: string; startsAt: string; endsAt: string; ticketTypes: { id: string; name: string; priceMinor: number; quantity: number; soldQuantity: number }[] };
 type Summary = { paidOrders: number; salesByCurrency: { currency: string; paidOrders: number; grossSalesMinor: number; commissionMinor: number; organiserNetMinor: number }[]; validTickets: number; usedTickets: number };
 type Ops = { readiness: { requiredTasks: number; completedTasks: number; completionPercent: number }; incidents: { open: number; highPriority: number }; attendance: { issuedTickets: number; checkedIn: number; remaining: number }; activeStaff: number };
@@ -28,6 +28,7 @@ export const OrganiserPortal: React.FC = () => {
   const [token, setToken] = useState('');
   const [user, setUser] = useState<User | null>(null);
   const [organisations, setOrganisations] = useState<Organisation[]>([]);
+  const [organisationDetails, setOrganisationDetails] = useState<Organisation | null>(null);
   const [organisationId, setOrganisationId] = useState('');
   const [events, setEvents] = useState<OrgEvent[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
@@ -47,12 +48,13 @@ export const OrganiserPortal: React.FC = () => {
   }, []);
 
   const loadOrgData = useCallback(async (access: string, id: string) => {
-    const [orgEvents, finance, batches] = await Promise.all([
+    const [orgEvents, finance, batches, details] = await Promise.all([
       api<OrgEvent[]>(`/organisations/${id}/events`, {}, access),
       api<Summary>(`/organisations/${id}/finance/summary`, {}, access),
       api<any[]>(`/organisations/${id}/settlements`, {}, access),
+      api<Organisation>(`/organisations/${id}`, {}, access),
     ]);
-    setEvents(orgEvents); setSummary(finance); setSettlements(batches);
+    setEvents(orgEvents); setSummary(finance); setSettlements(batches); setOrganisationDetails(details);
   }, []);
 
   const refresh = useCallback(async () => {
@@ -99,6 +101,36 @@ export const OrganiserPortal: React.FC = () => {
       await loadOrganisations(token); setOrganisationId(org.id); setNotice('Organisation created. Complete private document verification before creating events.');
       formElement.reset();
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to create organisation.'); }
+    finally { setBusy(false); }
+  };
+
+  const submitVerificationDocuments = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); if (!organisationId) return;
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const registration = form.get('registrationDocument');
+    const supporting = form.getAll('supportingDocuments').filter((item): item is File => item instanceof File && item.size > 0);
+    if (!(registration instanceof File) || registration.size < 1) { setError('Choose the organisation registration document.'); return; }
+    const allFiles = [registration, ...supporting];
+    if (allFiles.some(file => file.size > 10 * 1024 * 1024)) { setError('Each document must be 10 MB or smaller.'); return; }
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const upload = async (file: File) => {
+        const signed = await api<{ storageKey: string; uploadUrl: string; requiredHeaders: Record<string,string> }>(`/organisations/${organisationId}/verification/upload-url`, {
+          method: 'POST', body: JSON.stringify({ fileName: file.name, contentType: file.type, sizeBytes: file.size }),
+        }, token);
+        const response = await fetch(signed.uploadUrl, { method: 'PUT', headers: signed.requiredHeaders, body: file });
+        if (!response.ok) throw new Error('A verification document failed to upload to private storage.');
+        return signed.storageKey;
+      };
+      const keys = await Promise.all(allFiles.map(upload));
+      await api(`/organisations/${organisationId}/verification`, {
+        method: 'POST', body: JSON.stringify({ registrationDocumentKey: keys[0], supportingDocumentKeys: keys.slice(1) }),
+      }, token);
+      await loadOrganisations(token); await loadOrgData(token, organisationId);
+      setNotice('Documents uploaded to private storage. The malware scanner must mark them CLEAN before HATUENDI administrators can review the organisation.');
+      formElement.reset();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to submit verification documents.'); }
     finally { setBusy(false); }
   };
 
@@ -174,7 +206,16 @@ export const OrganiserPortal: React.FC = () => {
         <div className="mt-8 flex flex-wrap items-center gap-3 rounded-2xl bg-white p-4"><Building2 className="h-5 w-5 text-accent-text" /><label className="text-sm font-semibold">Organisation<select value={organisationId} onChange={e => { setOrganisationId(e.target.value); setSelectedEvent(''); }} className="ml-3 rounded-xl border border-line bg-bg px-3 py-2">{organisations.map(org => <option key={org.id} value={org.id}>{org.displayName} — {org.status}</option>)}</select></label></div>
         {organisations.length === 0 && <form onSubmit={createOrganisation} className="mt-8 grid gap-4 rounded-3xl bg-white p-7 md:grid-cols-2"><h2 className="md:col-span-2 font-display text-2xl font-bold">Register your organisation</h2><label className="text-sm font-semibold">Legal name<input name="legalName" required className={field} /></label><label className="text-sm font-semibold">Public name<input name="displayName" required className={field} /></label><label className="text-sm font-semibold">Registration number<input name="registrationNumber" className={field} /></label><label className="text-sm font-semibold">Country code<input name="countryCode" defaultValue="KE" className={field} /></label><button disabled={busy} className={button + ' md:col-span-2'}>Create organisation</button></form>}
         {organisations.length > 0 && <>
-          <div className="mt-6 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><ShieldCheck className="mr-2 inline h-4 w-4" />Organisation status must be VERIFIED before event creation. Private document upload is not enabled in this release; do not enter public URLs or local file paths as verification documents.</div>
+          {organisations.find(o => o.id === organisationId)?.status !== 'VERIFIED' && <section className="mt-6 rounded-2xl border border-amber-300 bg-amber-50 p-5">
+            <div className="flex items-center gap-2 font-semibold text-amber-950"><ShieldCheck className="h-5 w-5" />Organisation verification · {organisations.find(o => o.id === organisationId)?.status}</div>
+            {organisationDetails?.verificationCases?.[0] && <p className="mt-2 text-sm text-amber-900">Latest submission: {organisationDetails.verificationCases[0].status} · document scan: {organisationDetails.verificationCases[0].documentScanStatus}</p>}
+            <form onSubmit={submitVerificationDocuments} className="mt-4 grid gap-3 sm:grid-cols-2">
+              <label className="text-sm font-semibold text-amber-950">Registration certificate (PDF/JPEG/PNG)<input name="registrationDocument" type="file" required accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" className="mt-2 block w-full rounded-xl border border-amber-300 bg-white p-3 text-sm" /></label>
+              <label className="text-sm font-semibold text-amber-950">Supporting documents (optional)<input name="supportingDocuments" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" className="mt-2 block w-full rounded-xl border border-amber-300 bg-white p-3 text-sm" /></label>
+              <p className="text-xs text-amber-900 sm:col-span-2">Maximum 10 MB per file. Files are uploaded to private storage; only an external malware scanner can mark them clean. Do not upload personal documents unrelated to organisation verification.</p>
+              <button disabled={busy} className={button + ' sm:col-span-2'}>Upload and submit for verification</button>
+            </form>
+          </section>}
           {summary && <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-2xl bg-white p-5"><p className="text-sm text-muted">Paid orders</p><p className="mt-2 font-display text-2xl font-bold text-ink">{summary.paidOrders}</p></div>
             <div className="rounded-2xl bg-white p-5"><p className="text-sm text-muted">Valid tickets</p><p className="mt-2 font-display text-2xl font-bold text-ink">{summary.validTickets}</p></div>
