@@ -136,7 +136,7 @@ export class EventsService {
   }
   private async requireEventManager(userId: string, organisationId: string) {
     const membership = await this.requireMembership(userId, organisationId);
-    if (![MembershipRole.OWNER, MembershipRole.ADMIN, MembershipRole.EVENT_MANAGER].includes(membership.role)) {
+    if (membership.role !== MembershipRole.OWNER && membership.role !== MembershipRole.ADMIN && membership.role !== MembershipRole.EVENT_MANAGER) {
       throw new ForbiddenException('Event manager permissions required.');
     }
     const org = await this.prisma.organisation.findUnique({ where: { id: organisationId } });
