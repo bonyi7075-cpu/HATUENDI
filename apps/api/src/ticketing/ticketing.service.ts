@@ -43,7 +43,7 @@ export class TicketingService {
   const order=await this.prisma.ticketOrder.findUnique({where:{reference},include:{items:{include:{category:{select:{name:true,event:{select:{title:true,startsAt:true,venueName:true,city:true}}}}}}}});
   if(!order||order.userId!==userId) throw new NotFoundException('Order not found.');
   if(order.status===TicketOrderStatus.PENDING_PAYMENT&&order.expiresAt<=new Date()) await this.releaseExpiredByOrder(order.id);
-  return this.prisma.ticketOrder.findUnique({where:{reference},include:{items:true}});
+  return this.prisma.ticketOrder.findUnique({where:{reference},include:{items:true,tickets:{select:{ticketCode:true,status:true,checkedInAt:true}}}});
  }
  private async releaseExpired(categoryId:string){
   const orders=await this.prisma.ticketOrder.findMany({where:{status:TicketOrderStatus.PENDING_PAYMENT,expiresAt:{lte:new Date()},items:{some:{categoryId}}},include:{items:true}});
