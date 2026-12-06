@@ -96,8 +96,8 @@ export const TICKETS_URL = '';
 // Set VITE_API_BASE_URL (for example https://tickets.example.com/api/v1) to enable live event discovery.
 // A configured API alone does not enable ticket checkout; set TICKETS_URL until the customer checkout UI is released.
 export const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '').replace(/\/$/, '');
-export const TICKETS_HREF = TICKETS_URL || '#tickets';
-export const TICKETS_LIVE = Boolean(TICKETS_URL);
+export const TICKETS_HREF = TICKETS_URL || '#ticket-store';
+export const TICKETS_LIVE = Boolean(TICKETS_URL || API_BASE);
 export const isExternal = (url: string) => /^https?:\/\//.test(url);
 
 // Optional ticket types. Leave empty until prices are confirmed. Example:
