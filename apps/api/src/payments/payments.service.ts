@@ -19,6 +19,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
   async createOrder(userId: string, dto: CreateOrderDto) {
     await this.expireStaleOrders();
+    if (new Set(dto.items.map(item => item.ticketTypeId)).size !== dto.items.length) throw new ConflictException('Each ticket category may appear only once in an order.');
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user || user.status !== 'ACTIVE') throw new ForbiddenException('An active verified account is required to buy tickets.');
     const eventId = await this.resolveSingleEvent(dto.items.map(i => i.ticketTypeId));
@@ -66,6 +67,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     });
 
     if (!order) throw new ServiceUnavailableException('Unable to create ticket order.');
+    if (order.totalMinor <= 0) { await this.releaseOrder(order.id, PaymentStatus.FAILED, 'ZERO_VALUE_ORDER'); throw new ConflictException('Paid checkout requires a positive order total.'); }
     const ipnId = this.config.get<string>('PESAPAL_IPN_ID');
     const publicApi = this.config.get<string>('PUBLIC_API_URL');
     if (!ipnId || !publicApi) {
@@ -110,7 +112,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     if (!payment || payment.externalTrackingId !== trackingId) throw new NotFoundException('Payment reference not found.');
     const status = await this.pesapal.getStatus(trackingId);
     if (status.merchant_reference !== payment.providerReference) throw new ConflictException('Payment merchant reference mismatch.');
-    if (status.status_code === 0 || status.status_code === undefined) return { status: 'PENDING', reference: merchantReference };
+    if (status.status_code === undefined) throw new ServiceUnavailableException('Pesapal returned an unrecognised transaction status.');
+    if (status.status_code === 0) { await this.releaseOrder(payment.orderId, PaymentStatus.FAILED, 'PROVIDER_MARKED_INVALID'); return { status: 'FAILED', reference: merchantReference }; }
     if (status.status_code === 1) {
       const paidMinor = Math.round(Number(status.amount) * 100);
       if (status.currency !== payment.currency || paidMinor !== payment.amountMinor) {
@@ -120,7 +123,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       return { status: 'COMPLETED', reference: merchantReference };
     }
     if (status.status_code === 2 || status.status_code === 3) {
-      await this.releaseOrder(payment.orderId, status.status_code === 3 ? PaymentStatus.REVERSED : PaymentStatus.FAILED, status.payment_status_description || 'PAYMENT_FAILED');
+      if (status.status_code === 3) await this.reversePayment(payment.id, status.payment_status_description || 'PAYMENT_REVERSED');
+      else await this.releaseOrder(payment.orderId, PaymentStatus.FAILED, status.payment_status_description || 'PAYMENT_FAILED');
       return { status: status.status_code === 3 ? 'REVERSED' : 'FAILED', reference: merchantReference };
     }
     return { status: 'PENDING', reference: merchantReference };
@@ -152,7 +156,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     const secret = this.config.get<string>('TICKET_QR_SECRET');
     if (!secret || secret.length < 32) throw new ServiceUnavailableException('Ticket QR signing secret is not configured.');
     const tickets = await this.prisma.ticket.findMany({
-      where: { order: { buyerUserId: userId }, status: TicketStatus.VALID },
+      where: { order: { buyerUserId: userId }, status: { in: [TicketStatus.VALID, TicketStatus.USED] } },
       include: { event: { select: { title: true, startsAt: true, venue: { select: { name: true, city: true } } } },
         ticketType: { select: { name: true } } },
       orderBy: { issuedAt: 'desc' },
@@ -196,7 +200,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       const payment = await tx.payment.findUnique({ where: { id: paymentId }, include: { order: { include: { items: true } } } });
       if (!payment) throw new NotFoundException('Payment not found.');
       const claimed = await tx.payment.updateMany({
-        where: { id: paymentId, status: { in: [PaymentStatus.INITIATED, PaymentStatus.PENDING] } },
+        where: { id: paymentId, OR: [ { status: { in: [PaymentStatus.INITIATED, PaymentStatus.PENDING] } }, { status: PaymentStatus.FAILED, providerStatus: 'ORDER_EXPIRED' } ] },
         data: { status: PaymentStatus.SUCCEEDED, confirmationCode: confirmationCode || null, paymentMethod: paymentMethod || null, providerStatus: providerStatus || 'COMPLETED' },
       });
       if (claimed.count !== 1) return;
@@ -219,6 +223,27 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         }
       }
       await tx.auditEvent.create({ data: { action: 'TICKET_ORDER_PAID', entityType: 'TicketOrder', entityId: payment.orderId } });
+    });
+  }
+
+  private async reversePayment(paymentId: string, reason: string) {
+    await this.prisma.$transaction(async tx => {
+      const payment = await tx.payment.findUnique({ where: { id: paymentId } });
+      if (!payment) return;
+      const changed = await tx.payment.updateMany({
+        where: { id: paymentId, status: { in: [PaymentStatus.SUCCEEDED, PaymentStatus.PENDING, PaymentStatus.INITIATED] } },
+        data: { status: PaymentStatus.REVERSED, providerStatus: reason },
+      });
+      if (changed.count !== 1) return;
+      await tx.ticketOrder.updateMany({
+        where: { id: payment.orderId, status: { in: [OrderStatus.PAID, OrderStatus.PENDING_PAYMENT] } },
+        data: { status: OrderStatus.REFUNDED },
+      });
+      await tx.ticket.updateMany({
+        where: { orderId: payment.orderId, status: TicketStatus.VALID },
+        data: { status: TicketStatus.REFUNDED },
+      });
+      await tx.auditEvent.create({ data: { action: 'PAYMENT_REVERSED_TICKETS_INVALIDATED', entityType: 'TicketOrder', entityId: payment.orderId } });
     });
   }
 
