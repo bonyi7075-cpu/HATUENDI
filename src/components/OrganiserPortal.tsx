@@ -5,7 +5,7 @@ import { API_BASE } from '../site/siteConfig';
 type User = { id: string; email: string; firstName: string; lastName: string };
 type Organisation = { id: string; displayName: string; legalName: string; status: string; countryCode: string };
 type OrgEvent = { id: string; title: string; slug: string; status: string; startsAt: string; endsAt: string; ticketTypes: { id: string; name: string; priceMinor: number; quantity: number; soldQuantity: number }[] };
-type Summary = { paidOrders: number; grossSalesMinor: number; commissionMinor: number; organiserNetMinor: number; validTickets: number; usedTickets: number };
+type Summary = { paidOrders: number; salesByCurrency: { currency: string; paidOrders: number; grossSalesMinor: number; commissionMinor: number; organiserNetMinor: number }[]; validTickets: number; usedTickets: number };
 type Ops = { readiness: { requiredTasks: number; completedTasks: number; completionPercent: number }; incidents: { open: number; highPriority: number }; attendance: { issuedTickets: number; checkedIn: number; remaining: number }; activeStaff: number };
 type Task = { id: string; title: string; category: string; status: string; isRequired: boolean };
 type Incident = { id: string; summary: string; severity: string; status: string; escalationRequired: boolean };
@@ -43,8 +43,8 @@ export const OrganiserPortal: React.FC = () => {
   const loadOrganisations = useCallback(async (access: string) => {
     const data = await api<Organisation[]>('/organisations/mine', {}, access);
     setOrganisations(data);
-    if (!organisationId && data.length) setOrganisationId(data[0].id);
-  }, [organisationId]);
+    setOrganisationId(current => current || data[0]?.id || '');
+  }, []);
 
   const loadOrgData = useCallback(async (access: string, id: string) => {
     const [orgEvents, finance, batches] = await Promise.all([
@@ -77,7 +77,8 @@ export const OrganiserPortal: React.FC = () => {
 
   const signIn = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setBusy(true); setError('');
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     try {
       const pair = await api<{ accessToken: string; user: User }>('/auth/web/login', { method: 'POST', body: JSON.stringify({ email: form.get('email'), password: form.get('password') }) });
       setToken(pair.accessToken); setUser(pair.user); await loadOrganisations(pair.accessToken);
@@ -95,7 +96,7 @@ export const OrganiserPortal: React.FC = () => {
         registrationNumber: form.get('registrationNumber'), countryCode: form.get('countryCode') || 'KE',
       }) }, token);
       await loadOrganisations(token); setOrganisationId(org.id); setNotice('Organisation created. Complete private document verification before creating events.');
-      event.currentTarget.reset();
+      formElement.reset();
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to create organisation.'); }
     finally { setBusy(false); }
   };
@@ -171,9 +172,12 @@ export const OrganiserPortal: React.FC = () => {
         {organisations.length === 0 && <form onSubmit={createOrganisation} className="mt-8 grid gap-4 rounded-3xl bg-white p-7 md:grid-cols-2"><h2 className="md:col-span-2 font-display text-2xl font-bold">Register your organisation</h2><label className="text-sm font-semibold">Legal name<input name="legalName" required className={field} /></label><label className="text-sm font-semibold">Public name<input name="displayName" required className={field} /></label><label className="text-sm font-semibold">Registration number<input name="registrationNumber" className={field} /></label><label className="text-sm font-semibold">Country code<input name="countryCode" defaultValue="KE" className={field} /></label><button disabled={busy} className={button + ' md:col-span-2'}>Create organisation</button></form>}
         {organisations.length > 0 && <>
           <div className="mt-6 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><ShieldCheck className="mr-2 inline h-4 w-4" />Organisation status must be VERIFIED before event creation. Private document upload is not enabled in this release; do not enter public URLs or local file paths as verification documents.</div>
-          {summary && <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[
-            ['Paid orders', String(summary.paidOrders)], ['Gross sales', cash(summary.grossSalesMinor)], ['Commission', cash(summary.commissionMinor)], ['Organiser net', cash(summary.organiserNetMinor)],
-          ].map(([label,value]) => <div key={label} className="rounded-2xl bg-white p-5"><p className="text-sm text-muted">{label}</p><p className="mt-2 font-display text-2xl font-bold text-ink">{value}</p></div>)}</div>}
+          {summary && <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-2xl bg-white p-5"><p className="text-sm text-muted">Paid orders</p><p className="mt-2 font-display text-2xl font-bold text-ink">{summary.paidOrders}</p></div>
+            <div className="rounded-2xl bg-white p-5"><p className="text-sm text-muted">Valid tickets</p><p className="mt-2 font-display text-2xl font-bold text-ink">{summary.validTickets}</p></div>
+            <div className="rounded-2xl bg-white p-5"><p className="text-sm text-muted">Checked in</p><p className="mt-2 font-display text-2xl font-bold text-ink">{summary.usedTickets}</p></div>
+            {summary.salesByCurrency.map(row => <div key={row.currency} className="rounded-2xl bg-white p-5"><p className="text-sm text-muted">{row.currency} gross sales</p><p className="mt-2 font-display text-2xl font-bold text-ink">{cash(row.grossSalesMinor,row.currency)}</p><p className="mt-1 text-xs text-muted">Commission {cash(row.commissionMinor,row.currency)} · Net {cash(row.organiserNetMinor,row.currency)}</p></div>)}
+          </div>}
           <div className="mt-8 grid gap-8 lg:grid-cols-2">
             <form onSubmit={createEvent} className="rounded-3xl bg-white p-7"><h2 className="font-display text-2xl font-bold">Create event draft</h2><p className="mt-1 text-sm text-muted">Only verified organisations can create event drafts.</p>
               <label className="mt-4 block text-sm font-semibold">Event title<input name="title" required minLength={3} className={field} /></label>
