@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { EmailDto } from './dto/email.dto';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { TokenDto } from './dto/token.dto';
@@ -24,6 +26,12 @@ export class AuthController {
 
   @Post('resend-verification')
   resendVerification(@Body() dto: EmailDto) { return this.auth.resendVerification(dto.email); }
+
+  @Post('forgot-password')
+  forgotPassword(@Body() dto: ForgotPasswordDto) { return this.auth.requestPasswordReset(dto.email); }
+
+  @Post('reset-password')
+  resetPassword(@Body() dto: ResetPasswordDto) { return this.auth.resetPassword(dto.token, dto.newPassword); }
 
   // Native/mobile clients may continue using the explicit token-pair endpoints below.
   @Post('login')
