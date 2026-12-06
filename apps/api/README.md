@@ -67,6 +67,7 @@ All endpoints require a verified, active user access token in the `Authorization
 - POST `/api/v1/organisations` — create an organisation; the creator receives the OWNER membership.
 - GET `/api/v1/organisations/mine` — list organisations where the caller has an active membership.
 - GET `/api/v1/organisations/:organisationId` — view an organisation the caller belongs to.
+- GET `/api/v1/organisations/:organisationId/members` — list active organisation members for event staffing.
 - POST `/api/v1/organisations/:organisationId/verification` — submit verification document storage keys (OWNER or ADMIN only).
 - GET `/api/v1/admin/organisation-verifications/pending` — platform-admin queue.
 - POST `/api/v1/admin/organisation-verifications/:verificationId/review` — approve or reject a pending submission.
@@ -155,3 +156,43 @@ The operations API provides record-keeping and coordination tools; it does not r
 - GET/POST `/api/v1/events/:eventId/zones` — view/create venue zones. If venue capacity is known, total zone capacity cannot exceed it.
 
 Readiness, run-of-show, staffing, incident and zone changes are permission-checked and audited. Staff must be assigned to the event to use gate scanning; a revoked gate assignment cannot scan tickets. The operations dashboard shows readiness completion, open/high-priority incidents, ticket issuance/check-ins and active staff. Incident reporting is a workflow record, not emergency dispatch; emergency response procedures and contacts must be defined outside the software.
+
+## Private organisation verification documents
+
+The verification upload flow uses presigned PUT/GET URLs for a private S3-compatible bucket. The API generates opaque keys under `verification/<organisationId>/<userId>/`; callers cannot choose object keys. Uploads are limited to PDF/JPEG/PNG and 10 MB per file. Submission performs a server-side HEAD check of object existence, size and content type.
+
+- POST `/api/v1/organisations/:organisationId/verification/upload-url` — obtain a five-minute presigned PUT URL and storage key.
+- POST `/api/v1/organisations/:organisationId/verification` — submit uploaded keys; the scan status becomes `PENDING_SCAN`.
+- POST `/api/v1/internal/verification-documents/:verificationId/scan-result` — trusted malware scanner callback with header `x-hatuendi-scanner-secret` and body `{"status":"CLEAN" | "INFECTED"}`.
+- GET `/api/v1/admin/organisation-verifications/:verificationId/documents` — administrator-only five-minute presigned GET links, available only after scan status is CLEAN.
+- POST `/api/v1/admin/organisation-verifications/:verificationId/review` — approval/rejection is blocked until every document has been marked CLEAN.
+
+Configure `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_REGION`, `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_ACCESS_KEY`, `OBJECT_STORAGE_SECRET_KEY` and optionally `OBJECT_STORAGE_SESSION_TOKEN`. Configure `DOCUMENT_SCANNER_WEBHOOK_SECRET` with a high-entropy secret of at least 32 characters. Configure the bucket CORS policy to allow PUT from the exact web origin and the required Content-Type header; keep bucket public access blocked.
+
+**Important:** the API provides the authenticated callback contract but does not include or deploy a malware-scanning worker. A trusted scanner (for example, a separately operated ClamAV/GuardDuty-backed worker) must inspect every uploaded object and call the callback only after scanning all files. Until that worker and its alerting/retry path are deployed, submissions remain PENDING_SCAN and administrators cannot approve them. Configure lifecycle deletion for abandoned uploads and quarantined infected files under the applicable retention policy.
+
+### ClamAV scanner worker
+
+A polling scanner worker is included under `apps/scanner`. It claims pending verification submissions through the authenticated internal manifest endpoint, downloads each document using a short-lived private URL, scans bytes through ClamAV's INSTREAM protocol and reports CLEAN only when every file is clean. Infected submissions are marked INFECTED; transient scanner/network errors leave the lease to expire so the item can be retried.
+
+For local/staging setup:
+
+1. Copy `apps/scanner/.env.example` to `apps/scanner/.env`.
+2. Set `API_BASE_URL` to an API address reachable from Docker and set the same 32+ character `DOCUMENT_SCANNER_WEBHOOK_SECRET` configured on the API.
+3. Run `cd apps/scanner && docker compose up -d --build`.
+4. Confirm the ClamAV health check passes and scanner logs show polling activity.
+5. Upload a harmless test PDF and verify it transitions from PENDING_SCAN to CLEAN. Use the official EICAR test file only in an isolated test environment to validate quarantine; never use real malware.
+6. Confirm the admin console exposes signed document links only for CLEAN submissions.
+
+The worker uses a 30-minute scan lease and retries after lease expiry on failure. Run at least one scanner replica, monitor its logs/health, keep ClamAV signatures current, and alert on aged PENDING_SCAN records. The scanner is a separate service and is not started automatically with the API.
+
+## Gate scanning
+
+- GET `/api/v1/gate/events` — list events for which the signed-in user has an active GATE_STAFF assignment.
+- POST `/api/v1/events/:eventId/scan` — validate a signed ticket payload and atomically redeem a VALID ticket as USED.
+
+The web scanner is available at `/gate`. It supports camera QR detection in compatible browsers and manual payload entry as a fallback. Camera use requires HTTPS and permission. Each scan requires a live API connection; offline scanning is not implemented. Organisers assign staff from the event operations portal. Revoked assignments immediately lose scanning access. A repeated scan is rejected as ALREADY_SCANNED.
+
+### Production configuration gates
+
+Production startup fails closed unless live Pesapal credentials/IPN, public API URL, trusted administrator allowlist, QR signing secret, verified Resend sender, HTTPS private object storage and scanner webhook secret are configured. The local-only QR secret in `.env.example` must never be reused in staging or production. Keep all provider and storage credentials in the deployment secret manager, not in Git.

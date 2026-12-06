@@ -23,6 +23,7 @@ export const AdminPortal: React.FC = () => {
   const [events, setEvents] = useState<QueueItem[]>([]);
   const [refunds, setRefunds] = useState<QueueItem[]>([]);
   const [settlements, setSettlements] = useState<QueueItem[]>([]);
+  const [verificationLinks, setVerificationLinks] = useState<Record<string, string[]>>({});
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -56,6 +57,14 @@ export const AdminPortal: React.FC = () => {
   };
   const signOut = async () => { await api('/auth/web/logout', { method: 'POST' }).catch(() => undefined); setToken(''); setUser(null); };
 
+  const loadVerificationDocuments = async (id: string) => {
+    setError('');
+    try {
+      const docs = await api<{ registrationDocument: { downloadUrl: string } | null; supportingDocuments: { downloadUrl: string }[] }>(`/admin/organisation-verifications/${id}/documents`, {}, token);
+      setVerificationLinks(current => ({ ...current, [id]: [docs.registrationDocument?.downloadUrl, ...docs.supportingDocuments.map(doc => doc.downloadUrl)].filter((url): url is string => !!url) }));
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to load verification documents.'); }
+  };
+
   const action = async (path: string, body: unknown, success: string) => {
     setBusy(true); setError(''); setNotice('');
     try { await api(path, { method: 'POST', body: JSON.stringify(body) }, token); await loadQueues(token); setNotice(success); }
@@ -74,7 +83,10 @@ export const AdminPortal: React.FC = () => {
       <>
         <p className="mt-4 text-sm text-muted">Signed in as {user.firstName} {user.lastName}. Actions are checked again by the API; this interface does not grant administrator permissions.</p>
         <section className="mt-8 rounded-3xl bg-white p-7"><h2 className="font-display text-2xl font-bold">Organisation verification</h2>
-          {organisations.length === 0 ? <p className="mt-3 text-sm text-muted">No pending submissions.</p> : <ul className="mt-4 space-y-3">{organisations.map(item => <li key={item.id} className="rounded-2xl border border-line p-4"><strong>{item.organisation?.displayName || item.organisation?.legalName}</strong><p className="mt-1 text-sm text-muted">Submitted by {item.submittedBy?.email} · {item.status}</p><p className="mt-2 text-sm text-amber-800">Private document review is not connected yet. Do not approve or reject this submission from this console until secure document upload and reviewer access are available.</p><span className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-amber-800"><ShieldCheck className="h-4 w-4" /> Review blocked pending document storage</span></li>)}</ul>}
+          {organisations.length === 0 ? <p className="mt-3 text-sm text-muted">No pending submissions.</p> : <ul className="mt-4 space-y-3">{organisations.map(item => <li key={item.id} className="rounded-2xl border border-line p-4"><strong>{item.organisation?.displayName || item.organisation?.legalName}</strong><p className="mt-1 text-sm text-muted">Submitted by {item.submittedBy?.email} · {item.status} · scan: {item.documentScanStatus}</p>
+            {item.documentScanStatus !== 'CLEAN' ? <p className="mt-2 text-sm text-amber-800">Document review is locked until the trusted malware scanner reports CLEAN. Infected files remain quarantined.</p> : <div className="mt-3 flex flex-wrap gap-2"><button disabled={busy} onClick={() => void loadVerificationDocuments(item.id)} className="rounded-full border border-line px-4 py-2 text-sm font-semibold">Load secure documents</button><button disabled={busy || !verificationLinks[item.id]?.length} onClick={() => void action('/admin/organisation-verifications/' + item.id + '/review',{decision:'APPROVED',notes:'Private verification documents reviewed and organisation verified.'},'Organisation verified.')} className={button}>Approve organisation</button><button disabled={busy} onClick={() => { const notes=window.prompt('Reason for rejection'); if(notes) void action('/admin/organisation-verifications/' + item.id + '/review',{decision:'REJECTED',notes},'Organisation verification rejected.'); }} className="rounded-full border border-line px-4 py-2 text-sm font-semibold">Reject</button></div>}
+            {verificationLinks[item.id]?.map((url,index) => <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="mr-4 mt-3 inline-block text-sm font-semibold text-accent-text">Open document {index + 1}</a>)}
+          </li>)}</ul>}
         </section>
         <section className="mt-8 rounded-3xl bg-white p-7"><h2 className="font-display text-2xl font-bold">Event approval and publishing</h2>
           {events.length === 0 ? <p className="mt-3 text-sm text-muted">No events awaiting review.</p> : <ul className="mt-4 space-y-3">{events.map(item => <li key={item.id} className="rounded-2xl border border-line p-4"><div className="flex flex-wrap justify-between gap-2"><strong>{item.title}</strong><span className="text-xs font-bold">{item.status}</span></div><p className="mt-1 text-sm text-muted">{item.organisation?.displayName} · {item.venue?.name} · {item.startsAt ? new Date(item.startsAt).toLocaleString() : ''}</p><div className="mt-3 flex flex-wrap gap-2">{item.status === 'SUBMITTED' && <><button disabled={busy} onClick={() => void action('/admin/events/' + item.id + '/review', { decision: 'APPROVED', notes: 'Approved after platform review.' }, 'Event approved. Publish it separately when ready.')} className={button}><CheckCircle2 className="mr-1 inline h-4 w-4" /> Approve</button><button disabled={busy} onClick={() => { const notes = window.prompt('Reason for rejection'); if (notes) void action('/admin/events/' + item.id + '/review', { decision: 'REJECTED', notes }, 'Event rejected with notes.'); }} className="rounded-full border border-line px-4 py-2 text-sm font-semibold"><XCircle className="mr-1 inline h-4 w-4" /> Reject</button></>}{item.status === 'APPROVED' && <button disabled={busy} onClick={() => void action('/admin/events/' + item.id + '/publish', {}, 'Event published to public discovery.')} className="rounded-full border border-accent px-4 py-2 text-sm font-semibold text-accent-text">Publish approved event</button>}</div></li>)}</ul>}

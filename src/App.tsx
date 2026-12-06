@@ -14,6 +14,7 @@ import { Ambient, Reveal } from './site/effects';
 import { Account, VerifyEmail } from './components/Account';
 import { OrganiserPortal } from './components/OrganiserPortal';
 import { AdminPortal } from './components/AdminPortal';
+import { GateScanner } from './components/GateScanner';
 
 export default function App() {
   const path = window.location.pathname;
@@ -21,6 +22,7 @@ export default function App() {
   if (path === '/account' || path === '/checkout/result') return <Account />;
   if (path === '/organiser') return <OrganiserPortal />;
   if (path === '/admin') return <AdminPortal />;
+  if (path === '/gate') return <GateScanner />;
   return (
     <>
       <Ambient />

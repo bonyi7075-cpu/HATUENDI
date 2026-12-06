@@ -1,5 +1,5 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { EventStaffRole, EventStaffStatus, IncidentSeverity, IncidentStatus, MembershipRole, ReadinessStatus, RunOfShowStatus } from '@prisma/client';
+import { EventStaffRole, EventStaffStatus, IncidentSeverity, IncidentStatus, MembershipRole, ReadinessCategory, ReadinessStatus, RunOfShowStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateReadinessTaskDto, UpdateReadinessTaskDto } from './dto/readiness.dto';
 import { CreateRunOfShowItemDto, UpdateRunOfShowItemDto } from './dto/run-of-show.dto';
@@ -45,7 +45,7 @@ export class OperationsService {
     const event = await this.requireManager(userId, eventId);
     if (dto.assignedToUserId) await this.requireOrgMember(dto.assignedToUserId, event.organisationId);
     const task = await this.prisma.eventReadinessTask.create({ data: {
-      eventId, category: dto.category as never, title: dto.title.trim(), description: dto.description,
+      eventId, category: dto.category as ReadinessCategory, title: dto.title.trim(), description: dto.description,
       isRequired: dto.isRequired ?? true, dueAt: dto.dueAt ? new Date(dto.dueAt) : null,
       assignedToUserId: dto.assignedToUserId || null, createdByUserId: userId,
     }});

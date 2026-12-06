@@ -3,12 +3,16 @@ import { ArrowLeft, Building2, CalendarDays, CheckCircle2, ClipboardList, LogOut
 import { API_BASE } from '../site/siteConfig';
 
 type User = { id: string; email: string; firstName: string; lastName: string };
-type Organisation = { id: string; displayName: string; legalName: string; status: string; countryCode: string };
+type Organisation = { id: string; displayName: string; legalName: string; status: string; countryCode: string; verificationCases?: { id: string; status: string; documentScanStatus: string; submittedAt: string; reviewNotes?: string }[] };
 type OrgEvent = { id: string; title: string; slug: string; status: string; startsAt: string; endsAt: string; ticketTypes: { id: string; name: string; priceMinor: number; quantity: number; soldQuantity: number }[] };
 type Summary = { paidOrders: number; salesByCurrency: { currency: string; paidOrders: number; grossSalesMinor: number; commissionMinor: number; organiserNetMinor: number }[]; validTickets: number; usedTickets: number };
 type Ops = { readiness: { requiredTasks: number; completedTasks: number; completionPercent: number }; incidents: { open: number; highPriority: number }; attendance: { issuedTickets: number; checkedIn: number; remaining: number }; activeStaff: number };
 type Task = { id: string; title: string; category: string; status: string; isRequired: boolean };
 type Incident = { id: string; summary: string; severity: string; status: string; escalationRequired: boolean };
+type Member = { user: { id: string; email: string; firstName: string; lastName: string }; role: string };
+type RunItem = { id: string; sequence: number; title: string; startsAt: string; endsAt: string; status: string };
+type StaffItem = { id: string; role: string; zoneName?: string; user: { email: string; firstName: string; lastName: string } };
+type ZoneItem = { id: string; name: string; capacity: number };
 const field = 'mt-2 w-full rounded-xl border border-ink/15 bg-white px-4 py-3 text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/20';
 const button = 'rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-on-accent disabled:opacity-50';
 const api = async <T,>(path: string, options: RequestInit = {}, token?: string): Promise<T> => {
@@ -28,6 +32,7 @@ export const OrganiserPortal: React.FC = () => {
   const [token, setToken] = useState('');
   const [user, setUser] = useState<User | null>(null);
   const [organisations, setOrganisations] = useState<Organisation[]>([]);
+  const [organisationDetails, setOrganisationDetails] = useState<Organisation | null>(null);
   const [organisationId, setOrganisationId] = useState('');
   const [events, setEvents] = useState<OrgEvent[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
@@ -36,6 +41,10 @@ export const OrganiserPortal: React.FC = () => {
   const [ops, setOps] = useState<Ops | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [runOfShow, setRunOfShow] = useState<RunItem[]>([]);
+  const [staff, setStaff] = useState<StaffItem[]>([]);
+  const [zones, setZones] = useState<ZoneItem[]>([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -47,12 +56,14 @@ export const OrganiserPortal: React.FC = () => {
   }, []);
 
   const loadOrgData = useCallback(async (access: string, id: string) => {
-    const [orgEvents, finance, batches] = await Promise.all([
+    const [orgEvents, finance, batches, details, orgMembers] = await Promise.all([
       api<OrgEvent[]>(`/organisations/${id}/events`, {}, access),
       api<Summary>(`/organisations/${id}/finance/summary`, {}, access),
       api<any[]>(`/organisations/${id}/settlements`, {}, access),
+      api<Organisation>(`/organisations/${id}`, {}, access),
+      api<Member[]>(`/organisations/${id}/members`, {}, access),
     ]);
-    setEvents(orgEvents); setSummary(finance); setSettlements(batches);
+    setEvents(orgEvents); setSummary(finance); setSettlements(batches); setOrganisationDetails(details); setMembers(orgMembers);
   }, []);
 
   const refresh = useCallback(async () => {
@@ -71,7 +82,10 @@ export const OrganiserPortal: React.FC = () => {
       api<Ops>(`/events/${selectedEvent}/operations`, {}, token),
       api<Task[]>(`/events/${selectedEvent}/readiness`, {}, token),
       api<Incident[]>(`/events/${selectedEvent}/incidents`, {}, token),
-    ]).then(([dashboard, readiness, reports]) => { setOps(dashboard); setTasks(readiness); setIncidents(reports); })
+      api<RunItem[]>(`/events/${selectedEvent}/run-of-show`, {}, token),
+      api<StaffItem[]>(`/events/${selectedEvent}/staff`, {}, token),
+      api<ZoneItem[]>(`/events/${selectedEvent}/zones`, {}, token),
+    ]).then(([dashboard, readiness, reports, schedule, assignedStaff, eventZones]) => { setOps(dashboard); setTasks(readiness); setIncidents(reports); setRunOfShow(schedule); setStaff(assignedStaff); setZones(eventZones); })
       .catch(err => setError(err.message));
   }, [token, selectedEvent]);
 
@@ -99,6 +113,37 @@ export const OrganiserPortal: React.FC = () => {
       await loadOrganisations(token); setOrganisationId(org.id); setNotice('Organisation created. Complete private document verification before creating events.');
       formElement.reset();
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to create organisation.'); }
+    finally { setBusy(false); }
+  };
+
+  const submitVerificationDocuments = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); if (!organisationId) return;
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const registration = form.get('registrationDocument');
+    const supporting = form.getAll('supportingDocuments').filter((item): item is File => item instanceof File && item.size > 0);
+    if (!(registration instanceof File) || registration.size < 1) { setError('Choose the organisation registration document.'); return; }
+    if (supporting.length > 10) { setError('You can upload at most 10 supporting documents.'); return; }
+    const allFiles = [registration, ...supporting];
+    if (allFiles.some(file => file.size > 10 * 1024 * 1024)) { setError('Each document must be 10 MB or smaller.'); return; }
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const upload = async (file: File) => {
+        const signed = await api<{ storageKey: string; uploadUrl: string; requiredHeaders: Record<string,string> }>(`/organisations/${organisationId}/verification/upload-url`, {
+          method: 'POST', body: JSON.stringify({ fileName: file.name, contentType: file.type, sizeBytes: file.size }),
+        }, token);
+        const response = await fetch(signed.uploadUrl, { method: 'PUT', headers: signed.requiredHeaders, body: file });
+        if (!response.ok) throw new Error('A verification document failed to upload to private storage.');
+        return signed.storageKey;
+      };
+      const keys = await Promise.all(allFiles.map(upload));
+      await api(`/organisations/${organisationId}/verification`, {
+        method: 'POST', body: JSON.stringify({ registrationDocumentKey: keys[0], supportingDocumentKeys: keys.slice(1) }),
+      }, token);
+      await loadOrganisations(token); await loadOrgData(token, organisationId);
+      setNotice('Documents uploaded to private storage. The malware scanner must mark them CLEAN before HATUENDI administrators can review the organisation.');
+      formElement.reset();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to submit verification documents.'); }
     finally { setBusy(false); }
   };
 
@@ -149,6 +194,71 @@ export const OrganiserPortal: React.FC = () => {
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to update task.'); }
   };
 
+  const createRunOfShow = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); if (!selectedEvent) return;
+    const formElement = event.currentTarget; const form = new FormData(formElement); setBusy(true); setError('');
+    try {
+      await api(`/events/${selectedEvent}/run-of-show`, { method: 'POST', body: JSON.stringify({
+        sequence: Number(form.get('sequence')), title: form.get('title'), description: form.get('description'),
+        startsAt: new Date(String(form.get('startsAt'))).toISOString(), endsAt: new Date(String(form.get('endsAt'))).toISOString(),
+        assignedToUserId: form.get('assignedToUserId') || undefined,
+      }) }, token);
+      setRunOfShow(await api<RunItem[]>(`/events/${selectedEvent}/run-of-show`, {}, token)); formElement.reset(); setNotice('Run-of-show item added.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to add schedule item.'); }
+    finally { setBusy(false); }
+  };
+
+  const updateRunItem = async (item: RunItem, status: string) => {
+    try {
+      await api(`/events/${selectedEvent}/run-of-show/${item.id}`, { method: 'PATCH', body: JSON.stringify({ status }) }, token);
+      setRunOfShow(await api<RunItem[]>(`/events/${selectedEvent}/run-of-show`, {}, token));
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to update schedule item.'); }
+  };
+
+  const assignStaff = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); if (!selectedEvent) return;
+    const formElement = event.currentTarget; const form = new FormData(formElement); setBusy(true); setError('');
+    try {
+      await api(`/events/${selectedEvent}/staff`, { method: 'POST', body: JSON.stringify({
+        userId: form.get('userId'), role: form.get('role'), zoneName: form.get('zoneName') || undefined,
+      }) }, token);
+      setStaff(await api<StaffItem[]>(`/events/${selectedEvent}/staff`, {}, token)); formElement.reset(); setNotice('Event staff assignment saved.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to assign event staff.'); }
+    finally { setBusy(false); }
+  };
+
+  const revokeStaff = async (assignmentId: string) => {
+    try {
+      await api(`/events/${selectedEvent}/staff/${assignmentId}/revoke`, { method: 'POST' }, token);
+      setStaff(await api<StaffItem[]>(`/events/${selectedEvent}/staff`, {}, token));
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to revoke staff assignment.'); }
+  };
+
+  const reportIncident = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); if (!selectedEvent) return;
+    const formElement = event.currentTarget; const form = new FormData(formElement); setBusy(true); setError('');
+    try {
+      await api(`/events/${selectedEvent}/incidents`, { method: 'POST', body: JSON.stringify({
+        category: form.get('category'), severity: form.get('severity'), summary: form.get('summary'),
+        description: form.get('description'), location: form.get('location') || undefined,
+      }) }, token);
+      setIncidents(await api<Incident[]>(`/events/${selectedEvent}/incidents`, {}, token)); formElement.reset(); setNotice('Incident recorded. Follow your event escalation and emergency procedures.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to report incident.'); }
+    finally { setBusy(false); }
+  };
+
+  const createZone = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); if (!selectedEvent) return;
+    const formElement = event.currentTarget; const form = new FormData(formElement); setBusy(true); setError('');
+    try {
+      await api(`/events/${selectedEvent}/zones`, { method: 'POST', body: JSON.stringify({
+        name: form.get('name'), capacity: Number(form.get('capacity')), description: form.get('description') || undefined,
+      }) }, token);
+      setZones(await api<ZoneItem[]>(`/events/${selectedEvent}/zones`, {}, token)); formElement.reset(); setNotice('Venue zone added.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to add venue zone.'); }
+    finally { setBusy(false); }
+  };
+
   const requestSettlement = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault(); if (!organisationId) return;
     const form = new FormData(event.currentTarget); setBusy(true); setError('');
@@ -174,7 +284,16 @@ export const OrganiserPortal: React.FC = () => {
         <div className="mt-8 flex flex-wrap items-center gap-3 rounded-2xl bg-white p-4"><Building2 className="h-5 w-5 text-accent-text" /><label className="text-sm font-semibold">Organisation<select value={organisationId} onChange={e => { setOrganisationId(e.target.value); setSelectedEvent(''); }} className="ml-3 rounded-xl border border-line bg-bg px-3 py-2">{organisations.map(org => <option key={org.id} value={org.id}>{org.displayName} — {org.status}</option>)}</select></label></div>
         {organisations.length === 0 && <form onSubmit={createOrganisation} className="mt-8 grid gap-4 rounded-3xl bg-white p-7 md:grid-cols-2"><h2 className="md:col-span-2 font-display text-2xl font-bold">Register your organisation</h2><label className="text-sm font-semibold">Legal name<input name="legalName" required className={field} /></label><label className="text-sm font-semibold">Public name<input name="displayName" required className={field} /></label><label className="text-sm font-semibold">Registration number<input name="registrationNumber" className={field} /></label><label className="text-sm font-semibold">Country code<input name="countryCode" defaultValue="KE" className={field} /></label><button disabled={busy} className={button + ' md:col-span-2'}>Create organisation</button></form>}
         {organisations.length > 0 && <>
-          <div className="mt-6 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><ShieldCheck className="mr-2 inline h-4 w-4" />Organisation status must be VERIFIED before event creation. Private document upload is not enabled in this release; do not enter public URLs or local file paths as verification documents.</div>
+          {organisations.find(o => o.id === organisationId)?.status !== 'VERIFIED' && <section className="mt-6 rounded-2xl border border-amber-300 bg-amber-50 p-5">
+            <div className="flex items-center gap-2 font-semibold text-amber-950"><ShieldCheck className="h-5 w-5" />Organisation verification · {organisations.find(o => o.id === organisationId)?.status}</div>
+            {organisationDetails?.verificationCases?.[0] && <p className="mt-2 text-sm text-amber-900">Latest submission: {organisationDetails.verificationCases[0].status} · document scan: {organisationDetails.verificationCases[0].documentScanStatus}</p>}
+            {(!organisationDetails?.verificationCases?.[0] || organisationDetails.verificationCases[0].status !== 'PENDING' || organisationDetails.verificationCases[0].documentScanStatus === 'INFECTED') ? <form onSubmit={submitVerificationDocuments} className="mt-4 grid gap-3 sm:grid-cols-2">
+              <label className="text-sm font-semibold text-amber-950">Registration certificate (PDF/JPEG/PNG)<input name="registrationDocument" type="file" required accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" className="mt-2 block w-full rounded-xl border border-amber-300 bg-white p-3 text-sm" /></label>
+              <label className="text-sm font-semibold text-amber-950">Supporting documents (optional)<input name="supportingDocuments" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" className="mt-2 block w-full rounded-xl border border-amber-300 bg-white p-3 text-sm" /></label>
+              <p className="text-xs text-amber-900 sm:col-span-2">Maximum 10 MB per file. Files are uploaded to private storage; only an external malware scanner can mark them clean. Do not upload personal documents unrelated to organisation verification.</p>
+              <button disabled={busy} className={button + ' sm:col-span-2'}>Upload and submit for verification</button>
+            </form> : <p className="mt-4 text-sm text-amber-900">This submission is awaiting malware scan or administrator review. You can upload replacement documents if the scanner quarantines the current submission.</p>}
+          </section>}
           {summary && <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-2xl bg-white p-5"><p className="text-sm text-muted">Paid orders</p><p className="mt-2 font-display text-2xl font-bold text-ink">{summary.paidOrders}</p></div>
             <div className="rounded-2xl bg-white p-5"><p className="text-sm text-muted">Valid tickets</p><p className="mt-2 font-display text-2xl font-bold text-ink">{summary.validTickets}</p></div>
@@ -197,8 +316,15 @@ export const OrganiserPortal: React.FC = () => {
           </div>
           {selectedEvent && <section className="mt-8 rounded-3xl bg-white p-7"><div className="flex items-center gap-3"><ClipboardList className="h-5 w-5 text-accent-text" /><h2 className="font-display text-2xl font-bold">Event operations</h2></div>
             {ops && <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[['Readiness', ops.readiness.completionPercent + '%'],['Open incidents', String(ops.incidents.open)],['Tickets checked in', ops.attendance.checkedIn + ' / ' + ops.attendance.issuedTickets],['Active staff', String(ops.activeStaff)]].map(([label,value]) => <div key={label} className="rounded-xl bg-panel p-4"><p className="text-sm text-muted">{label}</p><p className="mt-1 font-display text-2xl font-bold">{value}</p></div>)}</div>}
-            <div className="mt-6 grid gap-6 lg:grid-cols-2"><div><h3 className="font-display text-lg font-bold">Readiness checklist</h3><form onSubmit={createTask} className="mt-3 grid gap-2 sm:grid-cols-2"><input name="title" required placeholder="Task title" className={field} /><select name="category" className={field}><option>LICENSING</option><option>VENUE</option><option>SAFETY</option><option>SECURITY</option><option>MEDICAL</option><option>ARTISTS</option><option>PRODUCTION</option><option>ACCESSIBILITY</option><option>INSURANCE</option><option>TICKETING</option><option>STAFFING</option><option>OTHER</option></select><textarea name="description" placeholder="Notes" className={field + ' sm:col-span-2'} /><button className={button + ' sm:col-span-2'}>Add task</button></form><ul className="mt-4 space-y-2">{tasks.map(task => <li key={task.id} className="flex items-center justify-between gap-3 rounded-xl border border-line p-3"><span className="text-sm"><strong>{task.title}</strong><span className="block text-xs text-muted">{task.category} · {task.status}</span></span><select aria-label={'Status for ' + task.title} value={task.status} onChange={e => void updateTask(task,e.target.value)} className="rounded-lg border border-line bg-bg px-2 py-1 text-xs"><option>NOT_STARTED</option><option>IN_PROGRESS</option><option>BLOCKED</option><option>COMPLETE</option></select></li>)}</ul></div>
-              <div><h3 className="font-display text-lg font-bold">Incident log</h3><ul className="mt-4 space-y-2">{incidents.map(incident => <li key={incident.id} className="rounded-xl border border-line p-3"><div className="flex justify-between gap-2"><strong className="text-sm">{incident.summary}</strong><span className="text-xs font-bold">{incident.severity}</span></div><p className="mt-1 text-xs text-muted">{incident.status}{incident.escalationRequired ? ' · Escalation required' : ''}</p></li>)}</ul><p className="mt-3 text-xs text-muted">Incident reporting and escalation records do not replace emergency services or an event safety plan.</p></div></div>
+            <div className="mt-6 grid gap-6 lg:grid-cols-2">
+              <div><h3 className="font-display text-lg font-bold">Readiness checklist</h3><form onSubmit={createTask} className="mt-3 grid gap-2 sm:grid-cols-2"><input name="title" required placeholder="Task title" className={field} /><select name="category" className={field}><option>LICENSING</option><option>VENUE</option><option>SAFETY</option><option>SECURITY</option><option>MEDICAL</option><option>ARTISTS</option><option>PRODUCTION</option><option>ACCESSIBILITY</option><option>INSURANCE</option><option>TICKETING</option><option>STAFFING</option><option>OTHER</option></select><textarea name="description" placeholder="Notes" className={field + ' sm:col-span-2'} /><button className={button + ' sm:col-span-2'}>Add task</button></form><ul className="mt-4 space-y-2">{tasks.map(task => <li key={task.id} className="flex items-center justify-between gap-3 rounded-xl border border-line p-3"><span className="text-sm"><strong>{task.title}</strong><span className="block text-xs text-muted">{task.category} · {task.status}</span></span><select aria-label={'Status for ' + task.title} value={task.status} onChange={e => void updateTask(task,e.target.value)} className="rounded-lg border border-line bg-bg px-2 py-1 text-xs"><option>NOT_STARTED</option><option>IN_PROGRESS</option><option>BLOCKED</option><option>COMPLETE</option></select></li>)}</ul></div>
+              <div><h3 className="font-display text-lg font-bold">Incident log</h3><form onSubmit={reportIncident} className="mt-3 grid gap-2"><input name="summary" required placeholder="Incident summary" className={field} /><div className="grid grid-cols-2 gap-2"><select name="category" className={field}><option>SAFETY</option><option>MEDICAL</option><option>SECURITY</option><option>CAPACITY</option><option>TECHNICAL</option><option>OTHER</option></select><select name="severity" className={field}><option>LOW</option><option>MEDIUM</option><option>HIGH</option><option>CRITICAL</option></select></div><input name="location" placeholder="Location / zone" className={field} /><textarea name="description" required minLength={10} placeholder="What happened? Record factual details." rows={3} className={field} /><button disabled={busy} className={button}>Report incident</button></form><ul className="mt-4 space-y-2">{incidents.map(incident => <li key={incident.id} className="rounded-xl border border-line p-3"><div className="flex justify-between gap-2"><strong className="text-sm">{incident.summary}</strong><span className="text-xs font-bold">{incident.severity}</span></div><p className="mt-1 text-xs text-muted">{incident.status}{incident.escalationRequired ? ' · Escalation required' : ''}</p></li>)}</ul><p className="mt-3 text-xs text-muted">This incident log does not replace emergency services, a medical/security response team or the event safety plan.</p></div>
+            </div>
+            <div className="mt-8 grid gap-6 lg:grid-cols-2">
+              <div><h3 className="font-display text-lg font-bold">Run of show</h3><form onSubmit={createRunOfShow} className="mt-3 grid gap-2 sm:grid-cols-2"><input name="sequence" type="number" min="1" required placeholder="Sequence #" className={field} /><input name="title" required placeholder="Schedule item" className={field} /><label className="text-xs text-muted">Start<input name="startsAt" type="datetime-local" required className={field} /></label><label className="text-xs text-muted">End<input name="endsAt" type="datetime-local" required className={field} /></label><select name="assignedToUserId" className={field + ' sm:col-span-2'}><option value="">Unassigned</option>{members.map(member => <option key={member.user.id} value={member.user.id}>{member.user.firstName} {member.user.lastName} · {member.user.email}</option>)}</select><textarea name="description" placeholder="Production notes" className={field + ' sm:col-span-2'} /><button disabled={busy} className={button + ' sm:col-span-2'}>Add schedule item</button></form><ul className="mt-4 space-y-2">{runOfShow.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-3"><span className="text-sm"><strong>{item.sequence}. {item.title}</strong><span className="block text-xs text-muted">{date(item.startsAt)} – {date(item.endsAt)}</span></span><select aria-label={'Schedule status ' + item.title} value={item.status} onChange={e => void updateRunItem(item,e.target.value)} className="rounded-lg border border-line bg-bg px-2 py-1 text-xs"><option>PLANNED</option><option>IN_PROGRESS</option><option>COMPLETED</option><option>SKIPPED</option></select></li>)}</ul></div>
+              <div><h3 className="font-display text-lg font-bold">Event staff</h3><form onSubmit={assignStaff} className="mt-3 grid gap-2 sm:grid-cols-2"><select name="userId" required className={field + ' sm:col-span-2'}><option value="">Select an organisation member</option>{members.map(member => <option key={member.user.id} value={member.user.id}>{member.user.firstName} {member.user.lastName} · {member.user.email} ({member.role})</option>)}</select><select name="role" className={field}><option>GATE_STAFF</option><option>EVENT_OPERATIONS</option><option>SAFETY_LEAD</option><option>MEDICAL_LEAD</option><option>SECURITY_LEAD</option><option>RUNNER</option><option>FINANCE</option></select><input name="zoneName" placeholder="Zone (optional)" className={field} /><button disabled={busy} className={button + ' sm:col-span-2'}>Assign staff</button></form><ul className="mt-4 space-y-2">{staff.map(item => <li key={item.id} className="flex items-center justify-between gap-2 rounded-xl border border-line p-3"><span className="text-sm"><strong>{item.user.firstName} {item.user.lastName}</strong><span className="block text-xs text-muted">{item.role} · {item.zoneName || 'All zones'}</span></span><button onClick={() => void revokeStaff(item.id)} className="text-xs font-semibold text-red-700">Revoke</button></li>)}</ul></div>
+            </div>
+            <div className="mt-8"><h3 className="font-display text-lg font-bold">Venue zones and capacities</h3><form onSubmit={createZone} className="mt-3 grid gap-2 sm:grid-cols-3"><input name="name" required placeholder="Zone name" className={field} /><input name="capacity" type="number" min="1" required placeholder="Capacity" className={field} /><input name="description" placeholder="Description" className={field} /><button disabled={busy} className={button + ' sm:col-span-3'}>Add venue zone</button></form><ul className="mt-4 flex flex-wrap gap-2">{zones.map(zone => <li key={zone.id} className="rounded-full bg-panel px-4 py-2 text-sm">{zone.name} · {zone.capacity}</li>)}</ul></div>
           </section>}
           <section className="mt-8 rounded-3xl bg-white p-7"><div className="flex items-center gap-3"><Wallet className="h-5 w-5 text-accent-text" /><h2 className="font-display text-xl font-bold">Settlements</h2></div><form onSubmit={requestSettlement} className="mt-4 grid gap-3 sm:grid-cols-3"><label className="text-sm">Currency<select name="currency" className={field}><option>KES</option><option>USD</option></select></label><label className="text-sm">Period start<input name="periodStart" type="date" required className={field} /></label><label className="text-sm">Period end (exclusive)<input name="periodEnd" type="date" required className={field} /></label><button disabled={busy} className={button + ' sm:col-span-3'}>Request settlement</button></form><ul className="mt-4 space-y-2">{settlements.map(batch => <li key={batch.id} className="flex flex-wrap justify-between gap-3 rounded-xl border border-line p-3 text-sm"><span>{batch.currency} · {cash(batch.netPayableMinor,batch.currency)}</span><strong>{batch.status}</strong></li>)}</ul></section>
         </>}
