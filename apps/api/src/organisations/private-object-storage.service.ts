@@ -36,6 +36,9 @@ export class PrivateObjectStorageService {
       throw new ServiceUnavailableException('Private document storage is not configured.');
     }
     const endpoint = new URL(endpointValue);
+    if (this.config.get<string>('NODE_ENV', 'development') === 'production' && endpoint.protocol !== 'https:') {
+      throw new ServiceUnavailableException('Private object storage must use HTTPS in production.');
+    }
     const host = endpoint.host;
     const canonicalUri = `${endpoint.pathname.replace(/\/+$/, '')}/${this.encode(bucket)}/${key.split('/').map(part => this.encode(part)).join('/')}`;
     const now = new Date();
