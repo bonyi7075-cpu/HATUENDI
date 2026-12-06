@@ -191,3 +191,7 @@ The worker uses a 30-minute scan lease and retries after lease expiry on failure
 - POST `/api/v1/events/:eventId/scan` — validate a signed ticket payload and atomically redeem a VALID ticket as USED.
 
 The web scanner is available at `/gate`. It supports camera QR detection in compatible browsers and manual payload entry as a fallback. Camera use requires HTTPS and permission. Each scan requires a live API connection; offline scanning is not implemented. Organisers assign staff from the event operations portal. Revoked assignments immediately lose scanning access. A repeated scan is rejected as ALREADY_SCANNED.
+
+### Production configuration gates
+
+Production startup fails closed unless live Pesapal credentials/IPN, public API URL, trusted administrator allowlist, QR signing secret, verified Resend sender, HTTPS private object storage and scanner webhook secret are configured. The local-only QR secret in `.env.example` must never be reused in staging or production. Keep all provider and storage credentials in the deployment secret manager, not in Git.
