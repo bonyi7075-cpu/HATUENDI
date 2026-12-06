@@ -209,7 +209,17 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         data: { status: OrderStatus.PAID, paidAt: now },
       });
       if (orderUpdate.count !== 1) {
-        await tx.ticketOrder.updateMany({ where: { id: payment.orderId, status: { in: [OrderStatus.EXPIRED, OrderStatus.CANCELLED] } }, data: { status: OrderStatus.REFUND_PENDING } });
+        const lateOrder = await tx.ticketOrder.findUnique({ where: { id: payment.orderId }, include: { event: true } });
+        const marked = await tx.ticketOrder.updateMany({
+          where: { id: payment.orderId, status: { in: [OrderStatus.EXPIRED, OrderStatus.CANCELLED] } },
+          data: { status: OrderStatus.REFUND_PENDING },
+        });
+        if (marked.count === 1 && lateOrder) {
+          await this.ledger.postLatePayment(tx, {
+            orderId: lateOrder.id, reference: lateOrder.reference, organisationId: lateOrder.event.organisationId,
+            currency: lateOrder.currency, grossMinor: lateOrder.totalMinor,
+          });
+        }
         await tx.auditEvent.create({ data: { action: 'LATE_PAYMENT_REQUIRES_REFUND', entityType: 'TicketOrder', entityId: payment.orderId } });
         return;
       }
@@ -261,6 +271,10 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         });
       } else if (order.status === OrderStatus.REFUND_PENDING) {
         await tx.ticketOrder.updateMany({ where: { id: order.id, status: OrderStatus.REFUND_PENDING }, data: { status: OrderStatus.REFUNDED } });
+        await this.ledger.postLatePaymentReversal(tx, {
+          orderId: order.id, reference: order.reference, organisationId: order.event.organisationId,
+          currency: order.currency, grossMinor: order.totalMinor,
+        });
       }
       if (refundRequest && (refundRequest.status === RefundStatus.APPROVED || refundRequest.status === RefundStatus.PROCESSING)) {
         await tx.refundRequest.update({ where: { id: refundRequest.id }, data: { status: RefundStatus.COMPLETED, completedAt: new Date(), providerStatus: reason } });
