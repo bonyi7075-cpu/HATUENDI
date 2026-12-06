@@ -194,6 +194,71 @@ export const OrganiserPortal: React.FC = () => {
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to update task.'); }
   };
 
+  const createRunOfShow = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); if (!selectedEvent) return;
+    const formElement = event.currentTarget; const form = new FormData(formElement); setBusy(true); setError('');
+    try {
+      await api(`/events/${selectedEvent}/run-of-show`, { method: 'POST', body: JSON.stringify({
+        sequence: Number(form.get('sequence')), title: form.get('title'), description: form.get('description'),
+        startsAt: new Date(String(form.get('startsAt'))).toISOString(), endsAt: new Date(String(form.get('endsAt'))).toISOString(),
+        assignedToUserId: form.get('assignedToUserId') || undefined,
+      }) }, token);
+      setRunOfShow(await api<RunItem[]>(`/events/${selectedEvent}/run-of-show`, {}, token)); formElement.reset(); setNotice('Run-of-show item added.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to add schedule item.'); }
+    finally { setBusy(false); }
+  };
+
+  const updateRunItem = async (item: RunItem, status: string) => {
+    try {
+      await api(`/events/${selectedEvent}/run-of-show/${item.id}`, { method: 'PATCH', body: JSON.stringify({ status }) }, token);
+      setRunOfShow(await api<RunItem[]>(`/events/${selectedEvent}/run-of-show`, {}, token));
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to update schedule item.'); }
+  };
+
+  const assignStaff = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); if (!selectedEvent) return;
+    const formElement = event.currentTarget; const form = new FormData(formElement); setBusy(true); setError('');
+    try {
+      await api(`/events/${selectedEvent}/staff`, { method: 'POST', body: JSON.stringify({
+        userId: form.get('userId'), role: form.get('role'), zoneName: form.get('zoneName') || undefined,
+      }) }, token);
+      setStaff(await api<StaffItem[]>(`/events/${selectedEvent}/staff`, {}, token)); formElement.reset(); setNotice('Event staff assignment saved.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to assign event staff.'); }
+    finally { setBusy(false); }
+  };
+
+  const revokeStaff = async (assignmentId: string) => {
+    try {
+      await api(`/events/${selectedEvent}/staff/${assignmentId}/revoke`, { method: 'POST' }, token);
+      setStaff(await api<StaffItem[]>(`/events/${selectedEvent}/staff`, {}, token));
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to revoke staff assignment.'); }
+  };
+
+  const reportIncident = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); if (!selectedEvent) return;
+    const formElement = event.currentTarget; const form = new FormData(formElement); setBusy(true); setError('');
+    try {
+      await api(`/events/${selectedEvent}/incidents`, { method: 'POST', body: JSON.stringify({
+        category: form.get('category'), severity: form.get('severity'), summary: form.get('summary'),
+        description: form.get('description'), location: form.get('location') || undefined,
+      }) }, token);
+      setIncidents(await api<Incident[]>(`/events/${selectedEvent}/incidents`, {}, token)); formElement.reset(); setNotice('Incident recorded. Follow your event escalation and emergency procedures.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to report incident.'); }
+    finally { setBusy(false); }
+  };
+
+  const createZone = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); if (!selectedEvent) return;
+    const formElement = event.currentTarget; const form = new FormData(formElement); setBusy(true); setError('');
+    try {
+      await api(`/events/${selectedEvent}/zones`, { method: 'POST', body: JSON.stringify({
+        name: form.get('name'), capacity: Number(form.get('capacity')), description: form.get('description') || undefined,
+      }) }, token);
+      setZones(await api<ZoneItem[]>(`/events/${selectedEvent}/zones`, {}, token)); formElement.reset(); setNotice('Venue zone added.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to add venue zone.'); }
+    finally { setBusy(false); }
+  };
+
   const requestSettlement = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault(); if (!organisationId) return;
     const form = new FormData(event.currentTarget); setBusy(true); setError('');
