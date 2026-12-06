@@ -184,3 +184,10 @@ For local/staging setup:
 6. Confirm the admin console exposes signed document links only for CLEAN submissions.
 
 The worker uses a 30-minute scan lease and retries after lease expiry on failure. Run at least one scanner replica, monitor its logs/health, keep ClamAV signatures current, and alert on aged PENDING_SCAN records. The scanner is a separate service and is not started automatically with the API.
+
+## Gate scanning
+
+- GET `/api/v1/gate/events` — list events for which the signed-in user has an active GATE_STAFF assignment.
+- POST `/api/v1/events/:eventId/scan` — validate a signed ticket payload and atomically redeem a VALID ticket as USED.
+
+The web scanner is available at `/gate`. It supports camera QR detection in compatible browsers and manual payload entry as a fallback. Camera use requires HTTPS and permission. Each scan requires a live API connection; offline scanning is not implemented. Organisers assign staff from the event operations portal. Revoked assignments immediately lose scanning access. A repeated scan is rejected as ALREADY_SCANNED.
