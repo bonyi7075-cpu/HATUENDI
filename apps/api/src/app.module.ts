@@ -17,7 +17,7 @@ import { PrismaModule } from './prisma/prisma.module';
       validationSchema: Joi.object({
         NODE_ENV: Joi.string().valid('development', 'test', 'staging', 'production').default('development'),
         PORT: Joi.number().port().default(4000),
-        CORS_ORIGINS: Joi.string().when('NODE_ENV', { is: 'production', then: Joi.required(), otherwise: Joi.string().default('http://localhost:5173') }),
+        CORS_ORIGINS: Joi.string().when('NODE_ENV', { is: 'production', then: Joi.required(), otherwise: Joi.string().default('http://localhost:3000') }),
         HATUENDI_ADMIN_USER_IDS: Joi.string().when('NODE_ENV', { is: 'production', then: Joi.string().min(1).required(), otherwise: Joi.string().default('') }),
         PESAPAL_ENV: Joi.string().when('NODE_ENV', { is: 'production', then: Joi.string().valid('live').required(), otherwise: Joi.string().valid('sandbox', 'live').default('sandbox') }),
         PESAPAL_CONSUMER_KEY: Joi.string().when('NODE_ENV', { is: 'production', then: Joi.required(), otherwise: Joi.optional() }),
@@ -34,7 +34,7 @@ import { PrismaModule } from './prisma/prisma.module';
         DOCUMENT_SCANNER_WEBHOOK_SECRET: Joi.string().min(32).when('NODE_ENV', { is: 'production', then: Joi.required(), otherwise: Joi.optional() }),
         DATABASE_URL: Joi.string().uri({ scheme: ['postgres', 'postgresql'] }).required(),
         JWT_ACCESS_SECRET: Joi.string().min(32).required(),
-        APP_BASE_URL: Joi.string().uri().when('NODE_ENV', { is: 'production', then: Joi.required(), otherwise: Joi.string().uri().default('http://localhost:5173') }),
+        APP_BASE_URL: Joi.string().uri().when('NODE_ENV', { is: 'production', then: Joi.required(), otherwise: Joi.string().uri().default('http://localhost:3000') }),
         EMAIL_PROVIDER: Joi.string().when('NODE_ENV', { is: 'production', then: Joi.string().valid('resend').required(), otherwise: Joi.string().valid('console', 'resend').default('console') }),
         RESEND_API_KEY: Joi.string().when('EMAIL_PROVIDER', {
           is: 'resend',
