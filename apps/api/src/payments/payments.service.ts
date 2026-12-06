@@ -95,7 +95,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     const order = await this.prisma.ticketOrder.findUnique({
       where: { reference },
       include: { items: { include: { ticketType: { select: { name: true } } } },
-        payments: { select: { status: true, providerStatus: true } }, refundRequest: true,
+        payments: { select: { status: true, providerStatus: true } }, refundRequest: true, refundRequest: true,
         tickets: { select: { id: true, ticketCode: true, status: true, issuedAt: true } },
         event: { select: { title: true, slug: true, startsAt: true, venue: { select: { name: true, city: true } } } } },
     });
@@ -122,8 +122,16 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       return { status: 'COMPLETED', reference: merchantReference };
     }
     if (status.status_code === 2 || status.status_code === 3) {
-      if (status.status_code === 3) await this.reversePayment(payment.id, status.payment_status_description || 'PAYMENT_REVERSED');
-      else await this.releaseOrder(payment.orderId, PaymentStatus.FAILED, status.payment_status_description || 'PAYMENT_FAILED');
+      if (status.status_code === 3) {
+        await this.reversePayment(payment.id, status.payment_status_description || 'PAYMENT_REVERSED');
+      } else {
+        const refund = await this.prisma.refundRequest.findUnique({ where: { paymentId: payment.id } });
+        if (refund && refund.status === RefundStatus.PROCESSING) {
+          await this.prisma.refundRequest.update({ where: { id: refund.id }, data: { status: RefundStatus.FAILED, providerStatus: status.payment_status_description || 'PROVIDER_REFUND_FAILED' } });
+        } else {
+          await this.releaseOrder(payment.orderId, PaymentStatus.FAILED, status.payment_status_description || 'PAYMENT_FAILED');
+        }
+      }
       return { status: status.status_code === 3 ? 'REVERSED' : 'FAILED', reference: merchantReference };
     }
     return { status: 'PENDING', reference: merchantReference };
