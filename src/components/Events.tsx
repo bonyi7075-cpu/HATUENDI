@@ -27,14 +27,14 @@ const downloadIcs = (e: SiteEvent) => {
   URL.revokeObjectURL(a.href);
 };
 
-type ApiEvent = { title: string; description: string; startsAt: string; venue: { name: string; city: string }; ticketTypes: { id: string; isActive: boolean }[] };
+type ApiEvent = { slug: string; title: string; description: string; startsAt: string; venue: { name: string; city: string }; ticketTypes: { id: string; isActive: boolean }[] };
 
 export const Events: React.FC = () => {
   const [events, setEvents] = useState<SiteEvent[]>(upcoming);
 
   useEffect(() => {
     if (!API_BASE) return;
-    fetch(API_BASE + '/events')
+    fetch(API_BASE + '/public/events')
       .then(response => response.ok ? response.json() as Promise<ApiEvent[]> : Promise.reject(new Error('Event API unavailable')))
       .then(data => {
         const live = data.map(event => ({
@@ -45,7 +45,7 @@ export const Events: React.FC = () => {
           venue: event.venue.name,
           area: event.venue.city,
           description: event.description,
-          ticketUrl: event.ticketTypes.some(ticket => ticket.isActive) ? '/account' : '',
+          ticketUrl: event.ticketTypes.some(ticket => ticket.isActive) ? '/account?event=' + encodeURIComponent(event.slug) : '',
         }));
         setEvents(live.length ? live : upcoming);
       })
