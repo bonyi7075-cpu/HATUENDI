@@ -138,6 +138,69 @@ export class AuthService {
     return { message };
   }
 
+
+  async requestPasswordReset(emailInput: string): Promise<{ message: string }> {
+    const email = emailInput.trim().toLowerCase();
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    const message = 'If an active account exists for this email, a password reset link will be sent.';
+    if (!user || user.status !== UserStatus.ACTIVE || !user.emailVerifiedAt) return { message };
+
+    const rawToken = randomBytes(32).toString('base64url');
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      await tx.passwordResetToken.updateMany({
+        where: { userId: user.id, consumedAt: null },
+        data: { consumedAt: now },
+      });
+      await tx.passwordResetToken.create({
+        data: {
+          userId: user.id,
+          tokenHash: this.hashToken(rawToken),
+          expiresAt: new Date(now.getTime() + 60 * 60 * 1000),
+        },
+      });
+      await tx.auditEvent.create({
+        data: { actorUserId: user.id, action: 'PASSWORD_RESET_REQUESTED', entityType: 'User', entityId: user.id },
+      });
+    });
+    await this.email.sendPasswordResetEmail(user.email, rawToken);
+    return { message };
+  }
+
+  async resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
+    const now = new Date();
+    const tokenHash = this.hashToken(token);
+    const reset = await this.prisma.passwordResetToken.findUnique({ where: { tokenHash } });
+    if (!reset || reset.consumedAt || reset.expiresAt <= now) {
+      throw new BadRequestException('Password reset link is invalid or has expired.');
+    }
+    const passwordHash = await argon2.hash(newPassword, { type: argon2.argon2id });
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.passwordResetToken.updateMany({
+        where: { id: reset.id, consumedAt: null, expiresAt: { gt: now } },
+        data: { consumedAt: now },
+      });
+      if (claimed.count !== 1) throw new BadRequestException('Password reset link is invalid or has expired.');
+      const changed = await tx.user.updateMany({
+        where: { id: reset.userId, status: UserStatus.ACTIVE, emailVerifiedAt: { not: null } },
+        data: { passwordHash },
+      });
+      if (changed.count !== 1) throw new BadRequestException('This account cannot reset its password.');
+      await tx.passwordResetToken.updateMany({
+        where: { userId: reset.userId, id: { not: reset.id }, consumedAt: null },
+        data: { consumedAt: now },
+      });
+      await tx.authSession.updateMany({
+        where: { userId: reset.userId, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      await tx.auditEvent.create({
+        data: { actorUserId: reset.userId, action: 'PASSWORD_RESET_COMPLETED', entityType: 'User', entityId: reset.userId },
+      });
+    });
+    return { message: 'Password updated. Sign in again with your new password.' };
+  }
+
   async login(dto: LoginDto, metadata: RequestMetadata = {}): Promise<TokenPair> {
     const email = dto.email.trim().toLowerCase();
     const user = await this.prisma.user.findUnique({ where: { email } });
