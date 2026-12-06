@@ -87,3 +87,12 @@ Organisation verification is separate from account email verification. Approval 
 - GET `/api/v1/events/upcoming?city=Nairobi` — public listing of published upcoming events.
 
 Event dates are stored as UTC instants; the timezone field preserves the organiser's intended display timezone. Event creation requires a verified organisation. Ticket inventory and checkout are deliberately separate milestones and are not implied by event publication.
+
+## Ticket inventory and reservations
+
+- POST `/api/v1/events/:eventId/ticket-categories` — create ticket categories for a draft or approved event (OWNER, ADMIN or EVENT_MANAGER).
+- GET `/api/v1/events/:eventId/ticket-categories` — list active ticket categories for a published event.
+- POST `/api/v1/ticket-orders` — reserve inventory for an authenticated buyer; creates a 15-minute pending-payment order.
+- GET `/api/v1/ticket-orders/:reference` — retrieve the caller's order.
+
+Prices are stored in minor currency units (KES cents are not used for whole-KES pricing in the checkout adapter; configure the payment adapter's currency exponent explicitly; USD uses cents). The order reservation endpoint decrements inventory atomically and expired pending orders are released when inventory is next requested. A scheduled expiry worker, payment initiation/webhooks, ticket issuance and QR admission are subsequent milestones; an order reservation is not a paid ticket.

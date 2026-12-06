@@ -5,6 +5,7 @@ import { AuthModule } from './auth/auth.module';
 import { HealthModule } from './health/health.module';
 import { EventsModule } from './events/events.module';
 import { OrganisationsModule } from './organisations/organisations.module';
+import { TicketingModule } from './ticketing/ticketing.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
@@ -36,6 +37,7 @@ import { PrismaModule } from './prisma/prisma.module';
     AuthModule,
     OrganisationsModule,
     EventsModule,
+    TicketingModule,
     HealthModule,
   ],
 })
