@@ -101,6 +101,63 @@ enum LedgerAccountType {
   EXPENSE
 }
 
+enum ReadinessCategory {
+  LICENSING
+  VENUE
+  SAFETY
+  SECURITY
+  MEDICAL
+  ARTISTS
+  PRODUCTION
+  ACCESSIBILITY
+  INSURANCE
+  TICKETING
+  STAFFING
+  OTHER
+}
+
+enum ReadinessStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  BLOCKED
+  COMPLETE
+}
+
+enum IncidentSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum IncidentStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+}
+
+enum EventStaffRole {
+  GATE_STAFF
+  EVENT_OPERATIONS
+  SAFETY_LEAD
+  MEDICAL_LEAD
+  SECURITY_LEAD
+  RUNNER
+  FINANCE
+}
+
+enum EventStaffStatus {
+  ACTIVE
+  REVOKED
+}
+
+enum RunOfShowStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  SKIPPED
+}
+
 model User {
   id                     String                     @id @default(cuid()) @db.VarChar(30)
   email                  String                     @unique @db.VarChar(320)
@@ -123,6 +180,15 @@ model User {
   refundReviews          RefundRequest[] @relation("RefundReviewer")
   settlementsRequested   SettlementBatch[] @relation("SettlementRequester")
   settlementsReviewed    SettlementBatch[] @relation("SettlementReviewer")
+  assignedReadinessTasks  EventReadinessTask[] @relation("ReadinessAssignee")
+  createdReadinessTasks   EventReadinessTask[] @relation("ReadinessCreator")
+  completedReadinessTasks EventReadinessTask[] @relation("ReadinessCompleter")
+  reportedIncidents       EventIncident[] @relation("IncidentReporter")
+  assignedIncidents       EventIncident[] @relation("IncidentAssignee")
+  eventStaffAssignments   EventStaffAssignment[] @relation("EventStaffUser")
+  createdStaffAssignments EventStaffAssignment[] @relation("EventStaffAssigner")
+  runOfShowAssignments    RunOfShowItem[] @relation("RunOfShowAssignee")
+  createdRunOfShowItems   RunOfShowItem[] @relation("RunOfShowCreator")
   createdAt              DateTime                   @default(now())
   updatedAt              DateTime                   @updatedAt
 
@@ -284,6 +350,11 @@ model Event {
   ticketTypes    TicketType[]
   ticketOrders   TicketOrder[]
   tickets        Ticket[]
+  readinessTasks EventReadinessTask[]
+  incidents      EventIncident[]
+  staffAssignments EventStaffAssignment[]
+  runOfShow      RunOfShowItem[]
+  zones          EventZone[]
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
@@ -521,4 +592,113 @@ model JournalLine {
   @@index([accountId, currency])
   @@index([organisationId, currency])
   @@map("journal_lines")
+}
+
+
+model EventReadinessTask {
+  id                 String            @id @default(cuid()) @db.VarChar(30)
+  eventId            String            @db.VarChar(30)
+  category           ReadinessCategory
+  title              String            @db.VarChar(180)
+  description        String?           @db.VarChar(2000)
+  status             ReadinessStatus   @default(NOT_STARTED)
+  isRequired         Boolean           @default(true)
+  dueAt              DateTime?
+  assignedToUserId   String?           @db.VarChar(30)
+  createdByUserId    String            @db.VarChar(30)
+  completedByUserId  String?           @db.VarChar(30)
+  completedAt        DateTime?
+  event              Event             @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  assignedTo         User?             @relation("ReadinessAssignee", fields: [assignedToUserId], references: [id], onDelete: Restrict)
+  createdBy          User              @relation("ReadinessCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  completedBy        User?             @relation("ReadinessCompleter", fields: [completedByUserId], references: [id], onDelete: Restrict)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  @@index([eventId, status, isRequired])
+  @@index([assignedToUserId, status])
+  @@map("event_readiness_tasks")
+}
+
+model EventIncident {
+  id                 String           @id @default(cuid()) @db.VarChar(30)
+  eventId            String           @db.VarChar(30)
+  reportedByUserId   String           @db.VarChar(30)
+  assignedToUserId   String?          @db.VarChar(30)
+  category           String           @db.VarChar(80)
+  severity           IncidentSeverity
+  status             IncidentStatus   @default(OPEN)
+  summary             String           @db.VarChar(180)
+  description         String           @db.VarChar(4000)
+  location            String?          @db.VarChar(180)
+  escalationRequired  Boolean          @default(false)
+  actionTaken         String?          @db.VarChar(4000)
+  acknowledgedAt      DateTime?
+  resolvedAt          DateTime?
+  event               Event            @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  reportedBy          User             @relation("IncidentReporter", fields: [reportedByUserId], references: [id], onDelete: Restrict)
+  assignedTo          User?            @relation("IncidentAssignee", fields: [assignedToUserId], references: [id], onDelete: Restrict)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  @@index([eventId, status, severity])
+  @@index([assignedToUserId, status])
+  @@map("event_incidents")
+}
+
+model EventStaffAssignment {
+  id                 String          @id @default(cuid()) @db.VarChar(30)
+  eventId            String          @db.VarChar(30)
+  userId             String          @db.VarChar(30)
+  role               EventStaffRole
+  zoneName           String?         @db.VarChar(120)
+  status             EventStaffStatus @default(ACTIVE)
+  assignedByUserId   String          @db.VarChar(30)
+  event              Event           @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  user               User            @relation("EventStaffUser", fields: [userId], references: [id], onDelete: Restrict)
+  assignedBy         User            @relation("EventStaffAssigner", fields: [assignedByUserId], references: [id], onDelete: Restrict)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  @@unique([eventId, userId, role])
+  @@index([eventId, status, role])
+  @@index([userId, status])
+  @@map("event_staff_assignments")
+}
+
+model RunOfShowItem {
+  id                 String           @id @default(cuid()) @db.VarChar(30)
+  eventId            String           @db.VarChar(30)
+  sequence           Int
+  title              String           @db.VarChar(180)
+  description        String?          @db.VarChar(2000)
+  startsAt           DateTime
+  endsAt             DateTime
+  status             RunOfShowStatus  @default(PLANNED)
+  assignedToUserId   String?          @db.VarChar(30)
+  createdByUserId    String           @db.VarChar(30)
+  event              Event            @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  assignedTo         User?            @relation("RunOfShowAssignee", fields: [assignedToUserId], references: [id], onDelete: Restrict)
+  createdBy          User             @relation("RunOfShowCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  @@unique([eventId, sequence])
+  @@index([eventId, startsAt])
+  @@map("run_of_show_items")
+}
+
+model EventZone {
+  id          String   @id @default(cuid()) @db.VarChar(30)
+  eventId     String   @db.VarChar(30)
+  name        String   @db.VarChar(120)
+  description String?  @db.VarChar(1000)
+  capacity    Int
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([eventId, name])
+  @@index([eventId])
+  @@map("event_zones")
 }
