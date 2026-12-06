@@ -3,6 +3,7 @@ import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CreateOrganisationDto } from './dto/create-organisation.dto';
 import { SubmitVerificationDto } from './dto/submit-verification.dto';
+import { RequestVerificationUploadDto } from './dto/request-verification-upload.dto';
 import { OrganisationsService } from './organisations.service';
 
 type AuthRequest = Request & { user: { sub: string } };
@@ -25,6 +26,11 @@ export class OrganisationsController {
   @Get(':organisationId')
   getMine(@Req() req: AuthRequest, @Param('organisationId') id: string) {
     return this.organisations.getMine(req.user.sub, id);
+  }
+
+  @Post(':organisationId/verification/upload-url')
+  uploadVerificationDocument(@Req() req: AuthRequest, @Param('organisationId') id: string, @Body() dto: RequestVerificationUploadDto) {
+    return this.organisations.createVerificationUploadUrl(req.user.sub, id, dto);
   }
 
   @Post(':organisationId/verification')
