@@ -138,3 +138,20 @@ The cookie is HttpOnly, SameSite=Lax and scoped to `/api/v1/auth/web`; it is Sec
 A buyer refund request is full-order only in this release. HATUENDI administrator approval submits the request to Pesapal; an HTTP acceptance means the provider received the request, not that funds have reached the customer. The refund is marked complete only after provider transaction status is reconciled as reversed. Provider refund rules may restrict partial refunds and mobile-money refunds; this workflow submits the full original amount.
 
 The ledger uses balanced double-entry journal entries for ticket sales, payment reversals/refunds and recorded organiser payouts. Core postings are payment-provider clearing, organiser payable, HATUENDI commission revenue, customer refund payable and payout bank cash. Settlement requests include paid orders that have not already been included in a settlement batch. Payout execution is still an external finance operation; the API records the payout reference and journals it but does not move money to bank accounts automatically. Reconcile provider statements and bank evidence before marking a payout paid.
+
+## Event operations and safety coordination
+
+The operations API provides record-keeping and coordination tools; it does not replace licensed safety professionals, venue management, emergency services or an event-specific safety plan.
+
+- GET `/api/v1/events/:eventId/operations` — event operations dashboard (OWNER/ADMIN/EVENT_MANAGER).
+- GET/POST `/api/v1/events/:eventId/readiness` — list/create readiness tasks.
+- PATCH `/api/v1/events/:eventId/readiness/:taskId` — update task status.
+- GET/POST `/api/v1/events/:eventId/run-of-show` — run-of-show schedule.
+- PATCH `/api/v1/events/:eventId/run-of-show/:itemId` — update schedule item status.
+- GET/POST `/api/v1/events/:eventId/staff` — list/assign event staff; target users must already have active organisation membership.
+- POST `/api/v1/events/:eventId/staff/:assignmentId/revoke` — revoke an assignment.
+- GET/POST `/api/v1/events/:eventId/incidents` — view/report incidents. High and critical severity records are automatically marked for escalation.
+- PATCH `/api/v1/events/:eventId/incidents/:incidentId` — acknowledge, resolve or update an incident; event managers or the assigned responder can update.
+- GET/POST `/api/v1/events/:eventId/zones` — view/create venue zones. If venue capacity is known, total zone capacity cannot exceed it.
+
+Readiness, run-of-show, staffing, incident and zone changes are permission-checked and audited. Staff must be assigned to the event to use gate scanning; a revoked gate assignment cannot scan tickets. The operations dashboard shows readiness completion, open/high-priority incidents, ticket issuance/check-ins and active staff. Incident reporting is a workflow record, not emergency dispatch; emergency response procedures and contacts must be defined outside the software.
