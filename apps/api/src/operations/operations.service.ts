@@ -18,7 +18,7 @@ export class OperationsService {
       this.prisma.eventReadinessTask.count({ where: { eventId, isRequired: true, status: ReadinessStatus.COMPLETE } }),
       this.prisma.eventIncident.count({ where: { eventId, status: { in: [IncidentStatus.OPEN, IncidentStatus.ACKNOWLEDGED] } } }),
       this.prisma.eventIncident.count({ where: { eventId, severity: { in: [IncidentSeverity.HIGH, IncidentSeverity.CRITICAL] }, status: { not: IncidentStatus.RESOLVED } } }),
-      this.prisma.ticket.count({ where: { eventId } }),
+      this.prisma.ticket.count({ where: { eventId, status: { in: ['VALID', 'USED'] } } }),
       this.prisma.ticket.count({ where: { eventId, status: 'USED' } }),
       this.prisma.eventStaffAssignment.count({ where: { eventId, status: EventStaffStatus.ACTIVE } }),
     ]);
@@ -74,7 +74,7 @@ export class OperationsService {
   async createRunOfShowItem(userId: string, eventId: string, dto: CreateRunOfShowItemDto) {
     const event = await this.requireManager(userId, eventId);
     const startsAt = new Date(dto.startsAt), endsAt = new Date(dto.endsAt);
-    if (endsAt <= startsAt) throw new ConflictException('Run-of-show item must end after it starts.');
+    if (endsAt <= startsAt || startsAt < event.startsAt || endsAt > event.endsAt) throw new ConflictException('Run-of-show item must fit within the event window and end after it starts.');
     if (dto.assignedToUserId) await this.requireOrgMember(dto.assignedToUserId, event.organisationId);
     const item = await this.prisma.runOfShowItem.create({ data: {
       eventId, sequence: dto.sequence, title: dto.title.trim(), description: dto.description,
@@ -104,6 +104,17 @@ export class OperationsService {
     return assignment;
   }
 
+  async revokeStaff(userId: string, eventId: string, assignmentId: string) {
+    await this.requireManager(userId, eventId);
+    const changed = await this.prisma.eventStaffAssignment.updateMany({
+      where: { id: assignmentId, eventId, status: EventStaffStatus.ACTIVE },
+      data: { status: EventStaffStatus.REVOKED },
+    });
+    if (changed.count !== 1) throw new NotFoundException('Active event staff assignment not found.');
+    await this.audit(userId, 'EVENT_STAFF_REVOKED', 'EventStaffAssignment', assignmentId);
+    return { id: assignmentId, status: EventStaffStatus.REVOKED };
+  }
+
   async listStaff(userId: string, eventId: string) {
     await this.requireManager(userId, eventId);
     return this.prisma.eventStaffAssignment.findMany({ where: { eventId, status: EventStaffStatus.ACTIVE },
@@ -125,11 +136,17 @@ export class OperationsService {
   }
 
   async listIncidents(userId: string, eventId: string) {
-    await this.requireEventAccess(userId, eventId);
-    return this.prisma.eventIncident.findMany({ where: { eventId },
+    const event = await this.requireEventAccess(userId, eventId);
+    const manager = await this.isManager(userId, event.organisationId);
+    const assignment = await this.prisma.eventStaffAssignment.findFirst({
+      where: { eventId, userId, status: EventStaffStatus.ACTIVE, role: { in: [EventStaffRole.SAFETY_LEAD, EventStaffRole.EVENT_OPERATIONS, EventStaffRole.MEDICAL_LEAD, EventStaffRole.SECURITY_LEAD] } },
+    });
+    return this.prisma.eventIncident.findMany({
+      where: { eventId, ...(manager ? {} : { OR: [{ reportedByUserId: userId }, { assignedToUserId: userId }, ...(assignment ? [{}] : [])] }) },
       include: { reportedBy: { select: { id: true, firstName: true, lastName: true } },
         assignedTo: { select: { id: true, firstName: true, lastName: true } } },
-      orderBy: [{ severity: 'desc' }, { createdAt: 'desc' }] });
+      orderBy: [{ severity: 'desc' }, { createdAt: 'desc' }],
+    });
   }
 
   async updateIncident(userId: string, eventId: string, incidentId: string, dto: UpdateIncidentDto) {
