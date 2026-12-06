@@ -76,7 +76,7 @@ export class EventsService {
 
   async submit(userId: string, eventId: string) {
     const event = await this.requireEventAccess(userId, eventId);
-    if (![EventStatus.DRAFT, EventStatus.REJECTED].includes(event.status)) throw new ConflictException('Only draft or rejected events can be submitted.');
+    if (event.status !== EventStatus.DRAFT && event.status !== EventStatus.REJECTED) throw new ConflictException('Only draft or rejected events can be submitted.');
     const ticketCount = await this.prisma.ticketType.count({ where: { eventId, isActive: true } });
     if (ticketCount < 1) throw new ConflictException('Add at least one ticket category before submitting.');
     const result = await this.prisma.event.updateMany({
