@@ -245,6 +245,8 @@ model OrganisationVerification {
   reviewedByUserId      String?            @db.VarChar(30)
   status                VerificationStatus @default(PENDING)
   documentScanStatus    DocumentScanStatus @default(PENDING_SCAN)
+  scanClaimedAt         DateTime?
+  scanAttemptCount      Int                @default(0)
   registrationDocument  String?            @db.VarChar(500)
   supportingDocuments   Json?
   reviewNotes           String?            @db.VarChar(2000)
