@@ -51,6 +51,7 @@ enum PaymentStatus {
   SUCCESSFUL
   FAILED
   REFUNDED
+  REFUND_REQUIRED
 }
 
 enum TicketStatus {
@@ -264,6 +265,7 @@ model TicketOrder {
   reference      String            @unique @db.VarChar(40)
   userId         String            @db.VarChar(30)
   buyerEmail     String            @db.VarChar(320)
+  attendeeName   String            @db.VarChar(200)
   buyerPhone     String            @db.VarChar(30)
   currency       EventCurrency
   totalMinor     Int
