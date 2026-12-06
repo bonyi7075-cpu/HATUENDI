@@ -133,7 +133,6 @@ export const OrganiserPortal: React.FC = () => {
   const createTask = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault(); if (!selectedEvent) return;
     const formElement = event.currentTarget;
-    const formElement = event.currentTarget;
     const form = new FormData(formElement); setBusy(true); setError('');
     try {
       await api(`/events/${selectedEvent}/readiness`, { method: 'POST', body: JSON.stringify({ category: form.get('category'), title: form.get('title'), description: form.get('description'), isRequired: true }) }, token);
