@@ -1,69 +1,64 @@
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-
-  --color-bg: #101014;
-  --color-panel: #1d1b24;
-  --color-ink: #f5f2ea;
-  --color-muted: #b4b0bf;
-  --color-accent: #c6ff4d;
-  --color-accent-hover: #d5ff79;
-  --color-accent-text: #c6ff4d;
-  --color-on-accent: #101014;
-  --color-sun: #a78bfa;
-  --color-teal: #54d6c8;
-  --color-line: rgb(245 242 234 / 0.13);
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --color-bg: #100d0b;
+  --color-panel: #1c1713;
+  --color-ink: #f3e9dc;
+  --color-muted: #b5a79a;
+  --color-accent: #f0783d;
+  --color-accent-hover: #ff9258;
+  --color-accent-text: #f0783d;
+  --color-on-accent: #1a100b;
+  --color-sun: #d9b58e;
+  --color-teal: #b77b54;
+  --color-line: rgb(235 216 197 / 0.16);
 }
 
 @layer base {
   :root { color-scheme: dark; }
-  html {
-    font-family: var(--font-sans);
-    background-color: var(--color-bg);
-    color: var(--color-ink);
-    scroll-padding-top: 6rem;
-  }
+  html { font-family: var(--font-sans); background: var(--color-bg); color: var(--color-ink); scroll-padding-top: 6rem; }
   body { min-width: 320px; background: var(--color-bg); }
   h1, h2, h3, .font-display { font-family: var(--font-display); }
   ::selection { background: var(--color-accent); color: var(--color-on-accent); }
   :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
 }
-
 @layer utilities {
-  .bg-white { background-color: #1b1a22; }
-  .bg-gray-50 { background-color: #15141b; }
-  .text-gray-900 { color: #f5f2ea; }
-  .text-gray-700, .text-gray-600 { color: #b4b0bf; }
+  .bg-white { background-color: #1c1713; }
+  .bg-gray-50 { background-color: #15110e; }
+  .text-gray-900 { color: #f3e9dc; }
+  .text-gray-700, .text-gray-600 { color: #b5a79a; }
   .border-gray-100, .border-gray-200 { border-color: var(--color-line); }
   .shadow-sm { box-shadow: 0 12px 35px -28px rgb(0 0 0 / .8); }
   .shadow-lg { box-shadow: 0 18px 45px -24px rgb(0 0 0 / .75); }
   .surface { background: var(--color-panel); border: 1px solid var(--color-line); }
-  .eyebrow { color: var(--color-accent); font: 600 .72rem/1.2 var(--font-mono); letter-spacing: .16em; text-transform: uppercase; }
+  .eyebrow { color: var(--color-accent); font: 500 .65rem/1.2 var(--font-mono); letter-spacing: .2em; text-transform: uppercase; }
 }
-
 .text-balance { text-wrap: balance; }
-
-@keyframes word { from { opacity: 0; transform: translateY(0.6em); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
+.sanctum-hero { min-height: min(850px, calc(100svh - 70px)); }
+.sanctum-wordmark { color: #f0dfc9; font: 500 clamp(4.1rem, 14.5vw, 13rem)/.78 "Cormorant Garamond", Georgia, serif; letter-spacing: .035em; text-shadow: 0 5px 50px rgb(0 0 0 / .38); }
+.sanctum-kicker { color: #f18a52; font: 500 9px/1.2 "JetBrains Mono", monospace; letter-spacing: .35em; text-transform: uppercase; }
+.sanctum-kicker span { display: inline-block; width: 18px; height: 1px; background: #e9783b; }
+.sanctum-subtitle { color: #f0dfc9; font: 500 clamp(.65rem, 1.4vw, .9rem)/1.6 "DM Sans", sans-serif; letter-spacing: .38em; }
+.sanctum-button { display: inline-flex; align-items: center; gap: 10px; background: #ed6b25; color: #1b100a; padding: 16px 30px; font-size: 10px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; transition: background .2s, transform .2s; }
+.sanctum-button:hover { background: #ff8743; transform: translateY(-2px); }
+.sanctum-outline { display: inline-flex; align-items: center; border: 1px solid rgb(240 223 201 / .45); color: #f0dfc9; padding: 15px 27px; font-size: 10px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; transition: border-color .2s, color .2s; }
+.sanctum-outline:hover { border-color: #f0783d; color: #f0783d; }
+@keyframes word { from { opacity: 0; transform: translateY(.6em); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes marquee { to { transform: translateX(-50%); } }
 .reveal { opacity: 0; transform: translateY(28px); transition: opacity .9s cubic-bezier(.2,.7,.2,1), transform .9s cubic-bezier(.2,.7,.2,1); }
 .reveal.in { opacity: 1; transform: none; }
 .word { display: inline-block; opacity: 0; animation: word .9s cubic-bezier(.2,.7,.2,1) forwards; animation-delay: calc(var(--i) * 90ms + 200ms); }
 .marquee-track { display: flex; width: max-content; animation: marquee 45s linear infinite; }
-.ambient { position: fixed; inset: 0; z-index: 30; pointer-events: none; background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 25%), rgb(198 255 77 / 0.055), transparent 60%); }
+.ambient { position: fixed; inset: 0; z-index: 30; pointer-events: none; background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 25%), rgb(240 120 61 / .045), transparent 60%); }
 [data-magnetic] { transition: transform .25s cubic-bezier(.2,.7,.2,1), background-color .2s; }
 .tilt { transform-style: preserve-3d; transition: transform .2s ease-out; will-change: transform; }
-.glare { background: radial-gradient(420px circle at var(--gx, 50%) var(--gy, 0%), rgb(198 255 77 / 0.06), transparent 55%); }
+.glare { background: radial-gradient(420px circle at var(--gx, 50%) var(--gy, 0%), rgb(240 120 61 / .05), transparent 55%); }
 @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
 @keyframes spin-slow { to { transform: rotate(360deg); } }
 .bob { animation: bob 1.6s ease-in-out infinite; animation-delay: var(--d, 0s); }
 .spin-slow { animation: spin-slow 60s linear infinite; }
-@media (prefers-reduced-motion: reduce) {
-  .reveal { opacity: 1; transform: none; transition: none; }
-  .word { opacity: 1; animation: none; }
-  .marquee-track { animation: none; }
-  .ambient { display: none; }
-  .tilt, [data-magnetic], .bob, .spin-slow { transition: none; animation: none; }
-}
+@media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; transition: none; } .word { opacity: 1; animation: none; } .marquee-track { animation: none; } .ambient { display: none; } .tilt, [data-magnetic], .bob, .spin-slow { transition: none; animation: none; } }
