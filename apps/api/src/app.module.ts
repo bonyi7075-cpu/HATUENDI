@@ -5,6 +5,7 @@ import { AuthModule } from './auth/auth.module';
 import { HealthModule } from './health/health.module';
 import { EventsModule } from './events/events.module';
 import { OrganisationsModule } from './organisations/organisations.module';
+import { PaymentsModule } from './payments/payments.module';
 import { TicketingModule } from './ticketing/ticketing.module';
 import { PrismaModule } from './prisma/prisma.module';
 
@@ -21,6 +22,9 @@ import { PrismaModule } from './prisma/prisma.module';
         JWT_ACCESS_SECRET: Joi.string().min(32).required(),
         APP_BASE_URL: Joi.string().uri().default('http://localhost:3000'),
         EMAIL_PROVIDER: Joi.string().valid('console', 'resend').default('console'),
+        FLW_SECRET_KEY: Joi.string().optional(),
+        FLW_WEBHOOK_SECRET_HASH: Joi.string().optional(),
+        FLW_REDIRECT_URL: Joi.string().uri().optional(),
         RESEND_API_KEY: Joi.string().when('EMAIL_PROVIDER', {
           is: 'resend',
           then: Joi.required(),
@@ -38,6 +42,7 @@ import { PrismaModule } from './prisma/prisma.module';
     OrganisationsModule,
     EventsModule,
     TicketingModule,
+    PaymentsModule,
     HealthModule,
   ],
 })
