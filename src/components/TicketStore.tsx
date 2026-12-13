@@ -240,9 +240,9 @@ export const TicketStore: React.FC = () => {
     <section id="ticket-store" className="scroll-mt-16">
       <div className="mx-auto max-w-6xl px-6 py-20">
         <Reveal>
-          <div className="flex items-center gap-3 text-accent-text"><Ticket className="h-6 w-6" /><p className="font-semibold">HATUENDI Wallet · official ticketing</p></div>
+          <div className="flex items-center gap-3 text-accent-text"><Ticket className="h-6 w-6" /><p className="font-semibold">HATUENDI Tickets · official ticketing</p></div>
           <h2 className="mt-3 max-w-3xl font-display text-4xl font-extrabold tracking-tight text-ink sm:text-5xl">Your tickets. All in one place.</h2>
-          <p className="mt-4 max-w-2xl text-lg leading-relaxed text-muted">Discover published events, complete secure checkout and return here to track your orders and issued tickets. Tickets are issued only after payment is confirmed.</p>
+          <p className="mt-4 max-w-2xl text-lg leading-relaxed text-muted">Choose an announced event, complete secure checkout and return here to track your bookings and issued tickets. Tickets are issued only after payment is confirmed.</p>
         </Reveal>
 
         {!API_BASE && <p className="mt-8 rounded-2xl border border-line bg-white p-5 text-muted">Online ticketing is being connected. Ticket sales will appear here when the HATUENDI API is deployed and configured.</p>}
