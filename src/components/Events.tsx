@@ -16,9 +16,9 @@ type ApiEvent = {
 };
 
 const art = [
-  'from-[#432052] via-[#251b35] to-[#111116]',
-  'from-[#164c4b] via-[#192b31] to-[#111116]',
-  'from-[#713c20] via-[#38241f] to-[#111116]',
+  'from-[#7b3b20] via-[#3c2118] to-[#17100c]',
+  'from-[#6a3420] via-[#382017] to-[#17100c]',
+  'from-[#9b4a20] via-[#51291a] to-[#17100c]',
 ];
 
 export const Events: React.FC = () => {

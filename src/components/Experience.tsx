@@ -10,7 +10,7 @@ const moments = [
 
 export const Experience: React.FC = () => (
   <>
-    <section id="about" className="scroll-mt-24 overflow-hidden bg-[#15151b]">
+    <section id="about" className="scroll-mt-24 overflow-hidden bg-[#17110d]">
       <div className="mx-auto grid max-w-7xl items-center gap-14 px-5 py-24 sm:px-8 lg:grid-cols-[.9fr_1.1fr] lg:py-32">
         <Reveal>
           <p className="eyebrow">Not just another event</p>
@@ -36,7 +36,7 @@ export const Experience: React.FC = () => (
         </div>
       </div>
     </section>
-    <section className="relative isolate overflow-hidden border-y border-white/10 bg-[#111116]">
+    <section className="relative isolate overflow-hidden border-y border-white/10 bg-[#100d0b]">
       <div className="absolute inset-0 -z-10 opacity-20"><img src="https://images.unsplash.com/photo-1501386761578-eac5c94b800a?auto=format&fit=crop&w=1800&q=80" alt="" className="h-full w-full object-cover" loading="lazy" /><div className="absolute inset-0 bg-[#101014]/70" /></div>
       <div className="mx-auto max-w-7xl px-5 py-20 text-center sm:px-8 sm:py-28">
         <p className="eyebrow">Your people are out there</p><h2 className="mx-auto mt-5 max-w-4xl font-display text-4xl font-extrabold tracking-[-.05em] text-white sm:text-6xl">Make plans that turn into stories.</h2><a href="#discover" className="mt-8 inline-flex items-center gap-2 rounded-full bg-accent px-7 py-4 font-bold text-on-accent transition hover:-translate-y-0.5 hover:bg-accent-hover">See what's coming up <ArrowUpRight className="h-4 w-4" /></a>

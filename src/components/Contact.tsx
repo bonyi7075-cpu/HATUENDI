@@ -14,7 +14,7 @@ export const Contact: React.FC = () => {
     setSent(true);
   };
   return (
-    <section id="contact" className="scroll-mt-16 border-t border-white/10 bg-[#15151b]">
+    <section id="contact" className="scroll-mt-16 border-t border-white/10 bg-[#17110d]">
       <div className="mx-auto grid max-w-7xl gap-14 px-5 py-24 sm:px-8 lg:grid-cols-[.9fr_1.1fr]">
         <div>
           <p className="eyebrow inline-flex items-center gap-2"><Sparkles className="h-4 w-4" /> Let's make something happen</p>
