@@ -15,11 +15,16 @@ export class PaymentsService {
   const organisation=order.items[0].category.event.organisation;
   if(order.items[0].category.event.status!==EventStatus.PUBLISHED) throw new ConflictException('Event is not published.');
   if(!organisation.paymentSubaccountId) throw new ConflictException('Organiser payout account is not configured yet.');
+  const expectedMajor=order.currency===EventCurrency.KES?order.totalMinor:order.totalMinor/100;
+  const existingPayment=await this.prisma.payment.findFirst({where:{orderId:order.id,status:PaymentStatus.INITIATED},orderBy:{createdAt:'desc'}});
+  if(existingPayment){
+   if(existingPayment.checkoutUrl) return {paymentReference:existingPayment.txRef,checkoutUrl:existingPayment.checkoutUrl,amount:expectedMajor,currency:order.currency,platformCommissionPercent:10,expiresAt:order.expiresAt};
+   throw new ConflictException('Payment checkout is already being prepared. Please retry shortly.');
+  }
   const secret=this.config.get<string>('FLW_SECRET_KEY');
   const redirect=this.config.get<string>('FLW_REDIRECT_URL');
   if(!secret||!redirect) throw new InternalServerErrorException('Payment provider is not configured.');
   const txRef='HTP'+randomBytes(12).toString('hex').toUpperCase();
-  const expectedMajor=order.currency===EventCurrency.KES?order.totalMinor:order.totalMinor/100;
   const platformFee=Math.round(order.totalMinor*0.10);
   const payment=await this.prisma.payment.create({data:{orderId:order.id,userId,txRef,amountMinor:order.totalMinor,platformFeeMinor:platformFee,organiserNetMinor:order.totalMinor-platformFee,currency:order.currency}});
   const response=await fetch('https://api.flutterwave.com/v3/payments',{method:'POST',headers:{Authorization:`Bearer ${secret}`,'Content-Type':'application/json'},body:JSON.stringify({
