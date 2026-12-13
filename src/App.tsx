@@ -1,14 +1,8 @@
 import { Nav } from './components/Nav';
 import { Hero } from './components/Hero';
-import { Marquee } from './components/Marquee';
 import { Events } from './components/Events';
-import { Lineup } from './components/Lineup';
-import { Tickets } from './components/Tickets';
 import { TicketStore } from './components/TicketStore';
-import { Services } from './components/Services';
-import { Gallery } from './components/Gallery';
-import { Process } from './components/Process';
-import { Partners } from './components/Partners';
+import { PlatformExperience } from './components/PlatformExperience';
 import { Contact } from './components/Contact';
 import { Footer } from './components/Footer';
 import { Ambient, Reveal } from './site/effects';
@@ -20,15 +14,9 @@ export default function App() {
       <Nav />
       <main>
         <Hero />
-        <Marquee />
         <Events />
-        <Lineup />
-        <Tickets />
         <TicketStore />
-        <Gallery />
-        <Reveal><Services /></Reveal>
-        <Reveal><Process /></Reveal>
-        <Reveal><Partners /></Reveal>
+        <PlatformExperience />
         <Reveal><Contact /></Reveal>
       </main>
       <Footer />
