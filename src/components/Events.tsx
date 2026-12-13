@@ -86,11 +86,11 @@ export const Events: React.FC = () => {
   }, []);
 
   return (
-    <section id="about" className="scroll-mt-16">
-      <div className="mx-auto max-w-6xl px-6 py-24">
+    <section id="discover" className="scroll-mt-16">
+      <div className="mx-auto max-w-7xl px-5 py-24 sm:px-8">
         <Reveal>
-          <p className="font-semibold text-accent-text">The event</p>
-          <h2 className="mt-3 max-w-2xl font-display text-3xl font-bold tracking-tight text-ink sm:text-5xl text-balance">{ABOUT.heading}</h2>
+          <p className="eyebrow">Discover across Africa</p>
+          <h2 className="mt-3 max-w-3xl font-display text-4xl font-bold tracking-tight text-ink sm:text-5xl text-balance">{ABOUT.heading}</h2>
           <p className="mt-5 max-w-2xl text-lg leading-relaxed text-muted">{ABOUT.text}</p>
         </Reveal>
         <ul className="mt-10 grid gap-5 sm:grid-cols-3">
