@@ -30,7 +30,8 @@ type TicketOrder = {
   totalMinor: number;
   currency: 'KES' | 'USD';
   expiresAt: string;
-  items?: Array<{ quantity: number; category?: { name: string } }>;
+  createdAt?: string;
+  items?: Array<{ quantity: number; category?: { name: string; event?: { title: string; startsAt: string; venueName: string; city: string } } }>;
   tickets?: Array<{ ticketCode: string; status: string }>;
 };
 type AuthResponse = {
@@ -72,6 +73,7 @@ export const TicketStore: React.FC = () => {
   const [form, setForm] = useState({ firstName: '', lastName: '', email: '', password: '', attendeeName: '', phone: '' });
   const [orderReference, setOrderReference] = useState('');
   const [order, setOrder] = useState<TicketOrder | null>(null);
+  const [orders, setOrders] = useState<TicketOrder[]>([]);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -139,6 +141,12 @@ export const TicketStore: React.FC = () => {
         setAuth(result);
         setForm(current => ({ ...current, firstName: result.user.firstName, lastName: result.user.lastName, attendeeName: `${result.user.firstName} ${result.user.lastName}` }));
         setMessage(`Signed in as ${result.user.email}.`);
+        try {
+          const history = await api<TicketOrder[]>('/ticket-orders', {}, result.accessToken);
+          setOrders(history);
+        } catch (historyError) {
+          setError(historyError instanceof Error ? historyError.message : 'Could not load order history.');
+        }
       }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Authentication failed.');
@@ -187,6 +195,7 @@ export const TicketStore: React.FC = () => {
     try {
       const result = await api<TicketOrder>(`/ticket-orders/${encodeURIComponent(orderReference.trim())}`, {}, auth.accessToken);
       setOrder(result);
+      setOrders(current => [result, ...current.filter(item => item.reference !== result.reference)]);
       setMessage(`Order ${result.reference} status: ${result.status}.`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Order not found.');
@@ -261,7 +270,7 @@ export const TicketStore: React.FC = () => {
               {auth ? (
                 <div className="mt-5 space-y-4">
                   <p className="text-muted">Signed in as <strong className="text-ink">{auth.user.firstName} {auth.user.lastName}</strong><br />{auth.user.email}</p>
-                  <button type="button" onClick={() => { setAuth(null); setOrder(null); setMessage('You have signed out.'); }} className="rounded-full border border-line px-5 py-2 text-sm font-semibold text-ink hover:bg-panel">Sign out</button>
+                  <button type="button" onClick={() => { setAuth(null); setOrder(null); setOrders([]); setMessage('You have signed out.'); }} className="rounded-full border border-line px-5 py-2 text-sm font-semibold text-ink hover:bg-panel">Sign out</button>
                 </div>
               ) : (
                 <>
@@ -289,6 +298,19 @@ export const TicketStore: React.FC = () => {
               <div className="rounded-3xl border border-line bg-white p-6 shadow-sm sm:p-8">
                 <h3 className="font-display text-xl font-bold text-ink">Find an order</h3>
                 <p className="mt-2 text-sm text-muted">After checkout, use your order reference to view its status and issued ticket codes.</p>
+                {orders.length > 0 && (
+                  <ul className="mt-4 space-y-2">
+                    {orders.map(item => (
+                      <li key={item.reference} className="flex items-center justify-between gap-3 rounded-xl bg-panel p-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold text-ink">{item.items?.[0]?.category?.event?.title || item.reference}</p>
+                          <p className="text-xs text-muted">{item.reference} · {item.status.replaceAll('_', ' ')} · {money(item.totalMinor, item.currency)}</p>
+                        </div>
+                        <button type="button" onClick={() => setOrderReference(item.reference)} className="shrink-0 rounded-full bg-white px-3 py-2 text-xs font-semibold text-ink">Select</button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <form onSubmit={findOrder} className="mt-4 flex gap-2">
                   <input aria-label="Order reference" placeholder="e.g. HT..." value={orderReference} onChange={e => setOrderReference(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-line bg-bg px-3 py-3 text-sm" required />
                   <button disabled={loading} className="rounded-xl bg-accent px-4 py-3 text-sm font-bold text-on-accent">Find</button>
