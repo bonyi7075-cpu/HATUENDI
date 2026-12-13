@@ -22,7 +22,23 @@ The API listens on port 4000 by default.
 - Liveness: http://localhost:4000/api/v1/health
 - Readiness: http://localhost:4000/api/v1/health/ready
 
-Liveness reports whether the API process is responding. Readiness performs a database query and returns HTTP 503 if PostgreSQL is unavailable.
+## Authentication endpoints
+
+- POST /api/v1/auth/register — create an account and send an email verification link.
+- POST /api/v1/auth/verify-email — consume a one-time verification token.
+- POST /api/v1/auth/resend-verification — request a fresh verification link.
+- POST /api/v1/auth/login — issue a short-lived access token and rotating refresh token.
+- POST /api/v1/auth/refresh — rotate a refresh token; the previous token is invalidated.
+- POST /api/v1/auth/logout — revoke a refresh token.
+- GET /api/v1/auth/me — return the authenticated account profile.
+
+Passwords are hashed with Argon2id. Refresh and email-verification tokens are random opaque values; only SHA-256 hashes are stored. Access tokens are signed JWTs with a 15-minute lifetime. Refresh tokens expire after 30 days and rotate on use.
+
+## Email delivery
+
+For local development, EMAIL_PROVIDER=console prints a verification URL to the API log. This mode is rejected in production.
+
+For production, configure EMAIL_PROVIDER=resend, RESEND_API_KEY, EMAIL_FROM and APP_BASE_URL. The sender domain must be verified with the email provider before live use.
 
 ## Database changes
 
@@ -34,26 +50,12 @@ Deploy committed migrations in staging/production:
 
     npm run prisma:migrate:deploy
 
-Do not use prisma db push for shared or production environments. Commit schema and migration changes together.
+Do not use prisma db push for shared or production environments.
 
-## Checks
+## Security notes
 
-    npm run prisma:generate
-    npm run typecheck
-    npm test
-    npm run build
-
-## Local database credentials
-
-The Compose file uses a development-only password. Never reuse it outside a local workstation. Production credentials must be stored in the deployment secret manager.
-
-## Current data model
-
-- Users and account status
-- Organisations and verification state
-- Organisation memberships and scoped roles
-- Organisation verification submissions and review records
-- Hashed refresh-session token records
-- Append-only audit event records
-
-Authentication endpoints and account lifecycle workflows are the next implementation step. The presence of identity tables does not yet mean login or registration is enabled.
+- Store refresh tokens in secure client-side storage; browser production clients should use HttpOnly, Secure, SameSite cookies.
+- Add rate limiting and abuse controls before public launch.
+- Configure a strong random JWT_ACCESS_SECRET through the deployment secret manager.
+- Do not use the local Compose password in production.
+- Registration and login are not a substitute for organiser verification; organisation approval remains a separate workflow.
