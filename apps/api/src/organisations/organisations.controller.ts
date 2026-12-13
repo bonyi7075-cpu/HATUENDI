@@ -22,6 +22,11 @@ export class OrganisationsController {
     return this.organisations.listMine(req.user.sub);
   }
 
+  @Get(':organisationId/dashboard')
+  dashboard(@Req() req: AuthRequest, @Param('organisationId') id: string) {
+    return this.organisations.dashboard(req.user.sub, id);
+  }
+
   @Get(':organisationId')
   getMine(@Req() req: AuthRequest, @Param('organisationId') id: string) {
     return this.organisations.getMine(req.user.sub, id);

@@ -1,6 +1,6 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
-import { MembershipRole, OrganisationStatus, VerificationStatus } from '@prisma/client';
+import { EventStatus, MembershipRole, OrganisationStatus, PaymentStatus, VerificationStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateOrganisationDto } from './dto/create-organisation.dto';
 import { SubmitVerificationDto } from './dto/submit-verification.dto';
@@ -40,6 +40,92 @@ export class OrganisationsService {
       include: { memberships: { where: { userId, isActive: true }, select: { role: true } } },
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  async dashboard(userId: string, organisationId: string) {
+    const membership = await this.requireMembership(userId, organisationId);
+    const organisation = await this.prisma.organisation.findUnique({
+      where: { id: organisationId },
+      select: { id: true, displayName: true, status: true, countryCode: true },
+    });
+    if (!organisation) throw new NotFoundException('Organisation not found.');
+
+    const [events, paidPayments] = await Promise.all([
+      this.prisma.event.findMany({
+        where: { organisationId },
+        select: {
+          id: true, title: true, status: true, startsAt: true, endsAt: true,
+          city: true, currency: true,
+          ticketCategories: {
+            select: { id: true, name: true, totalQuantity: true, availableQuantity: true, isActive: true },
+          },
+        },
+        orderBy: { startsAt: 'asc' },
+      }),
+      this.prisma.payment.findMany({
+        where: {
+          status: PaymentStatus.SUCCESSFUL,
+          order: { items: { some: { category: { event: { organisationId } } } } },
+        },
+        select: {
+          amountMinor: true, platformFeeMinor: true, organiserNetMinor: true, currency: true,
+          order: {
+            select: {
+              items: { select: { lineTotalMinor: true, category: { select: { eventId: true } } } },
+              tickets: { select: { category: { select: { eventId: true } } } },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const totals = {
+      KES: { grossMinor: 0, platformCommissionMinor: 0, organiserNetMinor: 0, paidOrders: 0 },
+      USD: { grossMinor: 0, platformCommissionMinor: 0, organiserNetMinor: 0, paidOrders: 0 },
+    };
+    const eventSales = new Map<string, { grossMinor: number; ticketsSold: number; paidOrders: number }>();
+    for (const payment of paidPayments) {
+      const bucket = totals[payment.currency];
+      bucket.grossMinor += payment.amountMinor;
+      bucket.platformCommissionMinor += payment.platformFeeMinor;
+      bucket.organiserNetMinor += payment.organiserNetMinor;
+      bucket.paidOrders += 1;
+      const eventIds = new Set(payment.order.items.map((item) => item.category.eventId));
+      for (const eventId of eventIds) {
+        const current = eventSales.get(eventId) || { grossMinor: 0, ticketsSold: 0, paidOrders: 0 };
+        current.grossMinor += payment.order.items
+          .filter((item) => item.category.eventId === eventId)
+          .reduce((sum, item) => sum + item.lineTotalMinor, 0);
+        current.ticketsSold += payment.order.tickets
+          .filter((ticket) => ticket.category.eventId === eventId).length;
+        current.paidOrders += 1;
+        eventSales.set(eventId, current);
+      }
+    }
+
+    return {
+      organisation,
+      membershipRole: membership.role,
+      eventCounts: {
+        total: events.length,
+        drafts: events.filter((event) => event.status === EventStatus.DRAFT).length,
+        awaitingApproval: events.filter((event) => event.status === EventStatus.PENDING_APPROVAL).length,
+        approved: events.filter((event) => event.status === EventStatus.APPROVED).length,
+        published: events.filter((event) => event.status === EventStatus.PUBLISHED).length,
+        rejected: events.filter((event) => event.status === EventStatus.REJECTED).length,
+      },
+      salesByCurrency: totals,
+      events: events.map((event) => ({
+        ...event,
+        inventory: {
+          total: event.ticketCategories.reduce((sum, category) => sum + category.totalQuantity, 0),
+          available: event.ticketCategories.reduce((sum, category) => sum + category.availableQuantity, 0),
+          soldOrReserved: event.ticketCategories.reduce((sum, category) => sum + category.totalQuantity - category.availableQuantity, 0),
+        },
+        sales: eventSales.get(event.id) || { grossMinor: 0, ticketsSold: 0, paidOrders: 0 },
+      })),
+    };
   }
 
   async getMine(userId: string, organisationId: string) {
