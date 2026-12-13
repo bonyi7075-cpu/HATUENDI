@@ -57,7 +57,9 @@ async function api<T>(path: string, init: RequestInit = {}, token?: string): Pro
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = payload.message;
-    throw new Error(Array.isArray(message) ? message.join(', ') : message || 'Something went wrong. Please try again.');
+    const failure = new Error(Array.isArray(message) ? message.join(', ') : message || 'Something went wrong. Please try again.') as Error & { status?: number };
+    failure.status = response.status;
+    throw failure;
   }
   return payload as T;
 }
@@ -119,6 +121,40 @@ export const TicketStore: React.FC = () => {
   }, [selectedCategory, maximum, quantity]);
 
   const setField = (key: keyof typeof form, value: string) => setForm(current => ({ ...current, [key]: value }));
+  const authenticatedApi = async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
+    if (!auth) throw new Error('Sign in to continue.');
+    try {
+      return await api<T>(path, init, auth.accessToken);
+    } catch (reason) {
+      const status = reason && typeof reason === 'object' && 'status' in reason
+        ? (reason as { status?: number }).status
+        : undefined;
+      if (status !== 401 || !auth.refreshToken) throw reason;
+      const renewed = await api<AuthResponse>('/auth/refresh', {
+        method: 'POST',
+        body: JSON.stringify({ token: auth.refreshToken }),
+      });
+      setAuth(renewed);
+      return api<T>(path, init, renewed.accessToken);
+    }
+  };
+
+  const signOut = async () => {
+    if (auth?.refreshToken) {
+      try {
+        await api<{ message: string }>('/auth/logout', {
+          method: 'POST',
+          body: JSON.stringify({ token: auth.refreshToken }),
+        });
+      } catch {
+        // Local sign-out still completes if the API session has already expired.
+      }
+    }
+    setAuth(null);
+    setOrder(null);
+    setOrders([]);
+    setMessage('You have signed out.');
+  };
   const clearNotices = () => { setError(''); setMessage(''); };
 
   const submitAuth = async (event: React.FormEvent) => {
@@ -161,23 +197,15 @@ export const TicketStore: React.FC = () => {
     clearNotices();
     setLoading(true);
     try {
-      const reserved = await api<{ orderReference: string; totalMinor: number; currency: 'KES' | 'USD'; expiresAt: string }>(
+      const reserved = await authenticatedApi<{ orderReference: string; totalMinor: number; currency: 'KES' | 'USD'; expiresAt: string }>(
         '/ticket-orders',
-        { method: 'POST', body: JSON.stringify({
-          categoryId: selectedCategory.id,
-          quantity,
-          buyerEmail: auth.user.email,
-          buyerPhone: form.phone,
-          attendeeName: form.attendeeName,
-        }) },
-        auth.accessToken,
+        { method: 'POST', body: JSON.stringify({ categoryId: selectedCategory.id, quantity, buyerEmail: auth.user.email, buyerPhone: form.phone, attendeeName: form.attendeeName }) },
       );
       setOrderReference(reserved.orderReference);
       window.sessionStorage.setItem('hatuendi:lastOrderReference', reserved.orderReference);
-      const payment = await api<{ checkoutUrl: string }>(
+      const payment = await authenticatedApi<{ checkoutUrl: string }>(
         `/ticket-orders/${encodeURIComponent(reserved.orderReference)}/payments`,
         { method: 'POST' },
-        auth.accessToken,
       );
       window.location.assign(payment.checkoutUrl);
     } catch (reason) {
@@ -193,7 +221,7 @@ export const TicketStore: React.FC = () => {
     clearNotices();
     setLoading(true);
     try {
-      const result = await api<TicketOrder>(`/ticket-orders/${encodeURIComponent(orderReference.trim())}`, {}, auth.accessToken);
+      const result = await authenticatedApi<TicketOrder>(`/ticket-orders/${encodeURIComponent(orderReference.trim())}`);
       setOrder(result);
       setOrders(current => [result, ...current.filter(item => item.reference !== result.reference)]);
       setMessage(`Order ${result.reference} status: ${result.status}.`);
@@ -270,7 +298,7 @@ export const TicketStore: React.FC = () => {
               {auth ? (
                 <div className="mt-5 space-y-4">
                   <p className="text-muted">Signed in as <strong className="text-ink">{auth.user.firstName} {auth.user.lastName}</strong><br />{auth.user.email}</p>
-                  <button type="button" onClick={() => { setAuth(null); setOrder(null); setOrders([]); setMessage('You have signed out.'); }} className="rounded-full border border-line px-5 py-2 text-sm font-semibold text-ink hover:bg-panel">Sign out</button>
+                  <button type="button" onClick={() => { void signOut(); }} className="rounded-full border border-line px-5 py-2 text-sm font-semibold text-ink hover:bg-panel">Sign out</button>
                 </div>
               ) : (
                 <>
