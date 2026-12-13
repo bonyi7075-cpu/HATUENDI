@@ -39,6 +39,24 @@ export class TicketingService {
    return {orderReference:order.reference,status:order.status,totalMinor:order.totalMinor,currency:order.currency,expiresAt:order.expiresAt,paymentRequired:true};
   });
  }
+ async listOrders(userId:string){
+  const pending=await this.prisma.ticketOrder.findMany({
+   where:{userId,status:TicketOrderStatus.PENDING_PAYMENT,expiresAt:{lte:new Date()}},
+   select:{id:true},
+   take:100,
+  });
+  for(const order of pending) await this.releaseExpiredByOrder(order.id);
+  return this.prisma.ticketOrder.findMany({
+   where:{userId},
+   select:{
+    reference:true,status:true,totalMinor:true,currency:true,expiresAt:true,createdAt:true,
+    items:{select:{quantity:true,category:{select:{name:true,event:{select:{title:true,startsAt:true,venueName:true,city:true}}}}}},
+    tickets:{select:{ticketCode:true,status:true,checkedInAt:true}},
+   },
+   orderBy:{createdAt:'desc'},
+   take:50,
+  });
+ }
  async getOrder(userId:string,reference:string){
   const order=await this.prisma.ticketOrder.findUnique({where:{reference},include:{items:{include:{category:{select:{name:true,event:{select:{title:true,startsAt:true,venueName:true,city:true}}}}}}}});
   if(!order||order.userId!==userId) throw new NotFoundException('Order not found.');

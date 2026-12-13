@@ -14,5 +14,7 @@ export class TicketingController {
  @UseGuards(JwtAuthGuard)
  @Post('ticket-orders') reserve(@Req() req:AuthRequest,@Body() dto:ReserveTicketsDto){return this.tickets.reserve(req.user.sub,dto);}
  @UseGuards(JwtAuthGuard)
+ @Get('ticket-orders') listOrders(@Req() req:AuthRequest){return this.tickets.listOrders(req.user.sub);}
+ @UseGuards(JwtAuthGuard)
  @Get('ticket-orders/:reference') order(@Req() req:AuthRequest,@Param('reference') reference:string){return this.tickets.getOrder(req.user.sub,reference);}
 }
