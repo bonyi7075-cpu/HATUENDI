@@ -1,54 +1,50 @@
 import React from 'react';
-import { CalendarDays, MapPin } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, Globe2, MapPin } from 'lucide-react';
 import { EVENTS, SITE, TICKETS_HREF } from '../site/siteConfig';
 import { Countdown } from './Countdown';
 import { Crowd } from './Crowd';
 
 const photos = import.meta.glob('../assets/hero/*.{jpg,jpeg,png,webp}', { eager: true, import: 'default' }) as Record<string, string>;
 const photo = Object.values(photos)[0];
-const ev = EVENTS[0];
 
 export const Hero: React.FC = () => {
-  const light = !photo;
-  const date = ev?.date ? new Date(`${ev.date}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' }) : 'Date to be announced';
+  const event = EVENTS[0];
   return (
-    <section id="top" className={`relative isolate overflow-hidden ${light ? 'text-ink' : 'text-bg'}`}>
+    <section id="top" className="relative isolate overflow-hidden bg-bg text-ink">
       {photo ? (
         <>
-          <img src={photo} alt="Crowd at a HATUENDI concert" className="absolute inset-0 -z-10 h-full w-full object-cover" />
-          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-ink/85 via-ink/55 to-ink/10" />
+          <img src={photo} alt="A live crowd enjoying a HATUENDI event" className="absolute inset-0 -z-20 h-full w-full object-cover opacity-45" />
+          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-bg via-bg/85 to-bg/35" />
         </>
       ) : (
-        <>
-          <div className="absolute inset-0 -z-10 bg-gradient-to-br from-sun via-[#ff9a55] to-accent" />
-          <div className="spin-slow absolute -right-40 -top-40 -z-10 h-[34rem] w-[34rem] rounded-full border-[3rem] border-bg/25" />
-          <div className="absolute right-[12%] top-[18%] -z-10 h-48 w-48 rounded-full bg-bg/40 blur-sm" />
-          <div className="absolute right-[28%] top-[58%] -z-10 hidden h-16 w-16 rounded-full bg-teal/80 sm:block" />
-        </>
-      )}
-      <div className="mx-auto max-w-6xl px-6 pb-56 pt-24 sm:pt-32 lg:pb-64 lg:pt-40">
-        <p className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-semibold ${light ? 'bg-bg/70' : 'bg-bg/15 backdrop-blur'}`}>
-          <MapPin className="h-4 w-4" aria-hidden="true" />Live in {SITE.city}
-        </p>
-        <h1 className="mt-6 max-w-3xl font-display text-5xl font-extrabold leading-[1.02] tracking-tight text-balance sm:text-6xl lg:text-7xl">
-          {SITE.slogan.split(' ').map((w, i) => (
-            <span key={i} className="word mr-[0.25em]" style={{ '--i': i } as React.CSSProperties}>{w}</span>
-          ))}
-        </h1>
-        <p className={`mt-6 max-w-xl text-lg leading-relaxed ${light ? 'text-ink/85' : 'text-bg/90'}`}>
-          Live music, great people and nights done properly. Grab your friends and be part of the next one.
-        </p>
-        <div className="mt-9 flex flex-wrap gap-4">
-          <a href={TICKETS_HREF} data-magnetic className="rounded-full bg-ink px-7 py-4 font-semibold text-bg shadow-lg transition-colors hover:bg-ink/90">Get tickets</a>
-          <a href="#lineup" data-magnetic className={`rounded-full border-2 px-7 py-4 font-semibold transition-colors ${light ? 'border-ink/50 hover:bg-bg/50' : 'border-bg/60 hover:bg-bg/10'}`}>See the line-up</a>
+        <div className="absolute inset-0 -z-10 overflow-hidden">
+          <div className="absolute -right-24 -top-36 h-[38rem] w-[38rem] rounded-full border border-accent/20" />
+          <div className="absolute -right-8 -top-20 h-[28rem] w-[28rem] rounded-full border border-accent/15" />
+          <div className="absolute right-[12%] top-[20%] h-72 w-72 rounded-full bg-accent/10 blur-3xl" />
+          <div className="absolute bottom-0 left-0 h-64 w-full bg-gradient-to-t from-bg to-transparent" />
         </div>
-        <p className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-semibold">
-          <span className="flex items-center gap-2"><CalendarDays className="h-4 w-4" aria-hidden="true" />{date}</span>
-          <span className="flex items-center gap-2"><MapPin className="h-4 w-4" aria-hidden="true" />{ev?.venue}</span>
+      )}
+      <div className="mx-auto max-w-7xl px-5 pb-40 pt-20 sm:px-8 sm:pb-48 sm:pt-28 lg:pt-36">
+        <p className="eyebrow inline-flex items-center gap-2"><Globe2 className="h-4 w-4" /> Africa's live experiences platform</p>
+        <h1 className="mt-7 max-w-5xl font-display text-5xl font-extrabold leading-[.98] tracking-[-.055em] text-balance sm:text-7xl lg:text-[6.5rem]">
+          Find your people.<br /><span className="text-accent">Feel the moment.</span>
+        </h1>
+        <p className="mt-7 max-w-2xl text-base leading-8 text-muted sm:text-xl">
+          From Nairobi nights to the festivals, culture and unforgettable experiences shaping the continent. Discover what is happening. Be part of it.
         </p>
-        <Countdown />
+        <div className="mt-9 flex flex-wrap items-center gap-3">
+          <a href={TICKETS_HREF} className="inline-flex items-center gap-3 rounded-full bg-accent px-7 py-4 font-bold text-on-accent transition hover:bg-accent-hover">Discover experiences <ArrowUpRight className="h-5 w-5" /></a>
+          <a href="#organise" className="rounded-full border border-line px-7 py-4 font-semibold text-ink transition hover:border-accent/60">I'm an organiser</a>
+        </div>
+        <div className="mt-12 flex flex-wrap items-center gap-x-7 gap-y-3 text-sm text-muted">
+          <span className="inline-flex items-center gap-2"><MapPin className="h-4 w-4 text-accent" /> {SITE.city}</span>
+          <span className="inline-flex items-center gap-2"><span className="h-1.5 w-1.5 rounded-full bg-accent" /> KES & USD ticketing</span>
+          <span className="inline-flex items-center gap-2">Built for Africa. Open to the world.</span>
+        </div>
+        {event?.date && <Countdown />}
+        <a href="#discover" aria-label="Scroll to discover events" className="mt-12 inline-flex items-center gap-2 text-xs uppercase tracking-[.2em] text-muted hover:text-accent"><ArrowDown className="h-4 w-4" /> Scroll to explore</a>
       </div>
-      <Crowd className={`absolute inset-x-0 bottom-0 -z-10 h-48 w-full lg:h-60 ${light ? 'text-ink' : 'text-ink'}`} />
+      <Crowd className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-32 w-full text-accent/20 sm:h-44" />
     </section>
   );
 };
