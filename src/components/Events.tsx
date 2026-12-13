@@ -1,168 +1,128 @@
-import React, { useEffect, useState } from 'react';
-import { CalendarDays, CalendarPlus, Clock, MapPin, Music, ShieldCheck, Users } from 'lucide-react';
-import { ABOUT, API_BASE, EVENTS, SiteEvent, TICKETS_HREF, TICKETS_LIVE, isExternal } from '../site/siteConfig';
-import { Reveal, Tilt } from '../site/effects';
-
-const ICONS = [Music, ShieldCheck, Users];
-const parse = (d: string) => new Date(`${d}T00:00:00Z`);
-const today = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');
-
-const upcoming = EVENTS.filter((e) => !e.date || parse(e.date) >= today).sort((a, b) => {
-  if (!a.date) return 1;
-  if (!b.date) return -1;
-  return a.date.localeCompare(b.date);
-});
-
-const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-
-const downloadIcs = (e: SiteEvent) => {
-  const start = new Date(e.startsAt);
-  const end = new Date(start.getTime() + 6 * 3600e3);
-  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//HATUENDI//EN', 'BEGIN:VEVENT', `UID:${stamp(start)}@hatuendi`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(start)}`, `DTEND:${stamp(end)}`, `SUMMARY:${e.title}`, `LOCATION:${e.venue}, ${e.area}`, `DESCRIPTION:${e.time}. ${e.description}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
-  a.download = 'hatuendi-event.ics';
-  a.click();
-  URL.revokeObjectURL(a.href);
-};
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowUpRight, CalendarDays, MapPin, Search, Ticket } from 'lucide-react';
+import { API_BASE } from '../site/siteConfig';
+import { Reveal } from '../site/effects';
 
 type ApiEvent = {
   id: string;
   title: string;
   description: string;
-  slug: string;
   venueName: string;
-  venueAddress: string;
   city: string;
   countryCode: string;
   startsAt: string;
-  endsAt: string;
   timezone: string;
   currency: 'KES' | 'USD';
-  coverImageKey: string | null;
-  organisation: { displayName: string };
 };
 
+const art = [
+  'from-[#432052] via-[#251b35] to-[#111116]',
+  'from-[#164c4b] via-[#192b31] to-[#111116]',
+  'from-[#713c20] via-[#38241f] to-[#111116]',
+];
+
 export const Events: React.FC = () => {
-  const [events, setEvents] = useState<SiteEvent[]>(upcoming);
+  const [events, setEvents] = useState<ApiEvent[]>([]);
   const [loading, setLoading] = useState(Boolean(API_BASE));
-  const [apiUnavailable, setApiUnavailable] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
     if (!API_BASE) return;
     const controller = new AbortController();
-
     fetch(API_BASE + '/events/upcoming', { signal: controller.signal })
       .then(response => {
-        if (!response.ok) throw new Error(`Event API returned ${response.status}`);
+        if (!response.ok) throw new Error('Could not load events');
         return response.json() as Promise<ApiEvent[]>;
       })
       .then(data => {
-        const live = data.map(event => ({
-          title: event.title,
-          date: event.startsAt.slice(0, 10),
-          startsAt: event.startsAt,
-          time: new Date(event.startsAt).toLocaleTimeString('en-KE', {
-            hour: 'numeric',
-            minute: '2-digit',
-            timeZone: event.timezone || 'Africa/Nairobi',
-          }),
-          venue: event.venueName,
-          area: event.city,
-          description: event.description,
-          ticketUrl: '',
-        }));
-        setEvents(live);
-        setApiUnavailable(false);
+        setEvents(data.filter(event => new Date(event.startsAt).getTime() >= Date.now()).sort((a, b) => a.startsAt.localeCompare(b.startsAt)));
+        setUnavailable(false);
       })
       .catch(error => {
         if (error instanceof Error && error.name === 'AbortError') return;
-        setEvents(upcoming);
-        setApiUnavailable(true);
+        setUnavailable(true);
       })
       .finally(() => setLoading(false));
-
     return () => controller.abort();
   }, []);
 
+  const visible = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    if (!term) return events;
+    return events.filter(event => [event.title, event.city, event.venueName, event.description].some(value => value?.toLowerCase().includes(term)));
+  }, [events, query]);
+
   return (
-    <section id="discover" className="scroll-mt-16">
-      <div className="mx-auto max-w-7xl px-5 py-24 sm:px-8">
+    <section id="discover" className="scroll-mt-24 border-b border-white/10 bg-bg">
+      <div className="mx-auto max-w-7xl px-5 py-24 sm:px-8 lg:py-28">
         <Reveal>
-          <p className="eyebrow">Discover across Africa</p>
-          <h2 className="mt-3 max-w-3xl font-display text-4xl font-bold tracking-tight text-ink sm:text-5xl text-balance">{ABOUT.heading}</h2>
-          <p className="mt-5 max-w-2xl text-lg leading-relaxed text-muted">{ABOUT.text}</p>
+          <div className="flex flex-col gap-8 md:flex-row md:items-end md:justify-between">
+            <div className="max-w-2xl">
+              <p className="eyebrow">Save your spot</p>
+              <h2 className="mt-4 font-display text-4xl font-extrabold tracking-[-.04em] text-white sm:text-6xl">The next big thing<br /><span className="text-accent">is on the calendar.</span></h2>
+              <p className="mt-5 max-w-xl text-base leading-7 text-muted">Find the next HATUENDI experience. Dates, venues and ticket availability appear here as soon as events are officially announced.</p>
+            </div>
+            <label className="flex w-full items-center gap-3 rounded-full border border-white/15 bg-white/[.04] px-5 py-3.5 text-white/60 md:max-w-xs">
+              <Search className="h-4 w-4 shrink-0 text-accent" />
+              <span className="sr-only">Search events or cities</span>
+              <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search events or cities" className="w-full bg-transparent text-sm text-white outline-none placeholder:text-white/40" />
+            </label>
+          </div>
         </Reveal>
-        <ul className="mt-10 grid gap-5 sm:grid-cols-3">
-          {ABOUT.highlights.map((h, i) => {
-            const Icon = ICONS[i % ICONS.length];
-            return (
-              <li key={h.title}>
-                <Reveal delay={i * 90}>
-                  <div className="flex gap-4 rounded-2xl bg-panel p-5">
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sun text-ink"><Icon className="h-5 w-5" aria-hidden="true" /></span>
-                    <div><h3 className="font-display text-lg font-semibold text-ink">{h.title}</h3><p className="mt-1 text-sm text-muted">{h.text}</p></div>
-                  </div>
-                </Reveal>
-              </li>
-            );
-          })}
-        </ul>
-        {apiUnavailable && (
-          <p role="status" className="mt-8 rounded-xl border border-line bg-white px-4 py-3 text-sm text-muted">
-            Live event listings are temporarily unavailable. Showing the latest site announcement instead.
-          </p>
-        )}
-        <ul className="mt-14 space-y-6">
-          {loading ? (
-            <li className="rounded-3xl border border-line bg-white p-8 text-muted" role="status">Loading published events…</li>
-          ) : events.length === 0 ? (
-            <li className="rounded-3xl border border-line bg-white p-8">
-              <h3 className="font-display text-2xl font-semibold text-ink">No published events just yet</h3>
-              <p className="mt-2 text-muted">Our team is preparing the next experience. Check back soon or get in touch for updates.</p>
-              <a href="#contact" className="mt-5 inline-flex rounded-full bg-accent px-6 py-3 font-semibold text-on-accent hover:bg-accent-hover">Get updates</a>
-            </li>
-          ) : events.map((e) => {
-            const d = e.date ? parse(e.date) : null;
-            const day = d ? d.toLocaleDateString('en-GB', { day: 'numeric', timeZone: 'UTC' }) : null;
-            const month = d ? d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }) : null;
-            const full = d ? d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : 'Date to be announced';
-            return (
-              <li key={e.title + e.date}>
-                <Reveal>
-                  <Tilt>
-                    <div className="glare relative grid gap-6 overflow-hidden rounded-3xl border border-line bg-white p-6 shadow-[0_20px_50px_-30px_rgba(30,27,75,0.4)] md:grid-cols-[6rem_1fr_auto] md:items-center md:p-8">
-                      <div className="flex h-24 w-24 flex-col items-center justify-center rounded-xl bg-accent text-on-accent shadow-[0_12px_30px_-10px_var(--color-accent)]" aria-hidden="true">
-                        {d ? (<><span className="font-display text-4xl font-extrabold leading-none tabular-nums">{day}</span><span className="mt-1 text-sm font-semibold">{month}</span></>) : (<span className="font-display text-lg font-extrabold">TBA</span>)}
-                      </div>
-                      <div>
-                        <h3 className="font-display text-2xl font-semibold text-ink md:text-3xl">{e.title}</h3>
-                        <p className="mt-2 max-w-xl text-muted">{e.description}</p>
-                        <ul className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink/80">
-                          <li className="flex items-center gap-2"><CalendarDays className="h-4 w-4 text-accent-text" aria-hidden="true" />{full}</li>
-                          <li className="flex items-center gap-2"><Clock className="h-4 w-4 text-accent-text" aria-hidden="true" />{e.time}</li>
-                          <li className="flex items-center gap-2"><MapPin className="h-4 w-4 text-accent-text" aria-hidden="true" />{e.venue}, {e.area}</li>
-                        </ul>
-                      </div>
-                      <div className="flex flex-col gap-3">
-                        {e.ticketUrl || TICKETS_LIVE ? (
-                          <a href={e.ticketUrl || TICKETS_HREF} {...(isExternal(e.ticketUrl || TICKETS_HREF) ? { target: '_blank', rel: 'noopener noreferrer' } : {})} data-magnetic className="rounded-full bg-accent px-6 py-3 text-center font-semibold text-on-accent hover:bg-accent-hover">Get tickets</a>
-                        ) : (
-                          <a href="#contact" data-magnetic className="rounded-full border-2 border-ink/30 px-6 py-3 text-center font-semibold text-ink hover:bg-ink/10">Get updates</a>
-                        )}
-                        {e.startsAt && (
-                          <button type="button" onClick={() => downloadIcs(e)} className="flex items-center justify-center gap-2 text-sm text-muted transition-colors hover:text-accent-text">
-                            <CalendarPlus className="h-4 w-4" aria-hidden="true" />Add to calendar
-                          </button>
-                        )}
+
+        {loading ? (
+          <div className="mt-12 rounded-3xl border border-white/10 bg-panel p-10 text-center text-muted" role="status">Finding the next HATUENDI experiences…</div>
+        ) : unavailable ? (
+          <div className="mt-12 rounded-3xl border border-white/10 bg-panel p-10 text-center">
+            <p className="eyebrow">A little pause</p><h3 className="mt-3 font-display text-2xl font-bold text-white">Event listings are taking a breather.</h3>
+            <p className="mt-2 text-sm text-muted">Please check back shortly or contact our team for announcements.</p>
+            <a href="#contact" className="mt-6 inline-flex items-center gap-2 rounded-full bg-accent px-6 py-3 font-bold text-on-accent">Get in touch <ArrowUpRight className="h-4 w-4" /></a>
+          </div>
+        ) : visible.length === 0 ? (
+          <div className="mt-12 overflow-hidden rounded-3xl border border-white/10 bg-panel">
+            <div className="grid gap-8 p-8 sm:p-12 md:grid-cols-[1fr_auto] md:items-center">
+              <div><p className="eyebrow">{query ? 'No matches just yet' : 'Stay close'}</p><h3 className="mt-3 max-w-xl font-display text-3xl font-extrabold text-white sm:text-4xl">{query ? 'Try another event or city.' : 'We are getting the next one ready.'}</h3><p className="mt-3 max-w-lg leading-7 text-muted">{query ? 'Try a different search, or clear the search to see all upcoming announcements.' : 'The next HATUENDI date will appear here as soon as it is confirmed. No made-up dates, no guesswork — just the real details when they are ready.'}</p></div>
+              <a href="#contact" className="inline-flex items-center justify-center gap-2 rounded-full bg-accent px-6 py-3.5 font-bold text-on-accent">Keep me in the loop <ArrowUpRight className="h-4 w-4" /></a>
+            </div>
+            <div className="h-2 bg-gradient-to-r from-accent via-[#a78bfa] to-[#f08a4b]" />
+          </div>
+        ) : (
+          <div className="mt-12 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+            {visible.map((event, index) => {
+              const date = new Date(event.startsAt);
+              const day = new Intl.DateTimeFormat('en', { day: '2-digit', timeZone: event.timezone || 'Africa/Nairobi' }).format(date);
+              const month = new Intl.DateTimeFormat('en', { month: 'short', timeZone: event.timezone || 'Africa/Nairobi' }).format(date);
+              const fullDate = new Intl.DateTimeFormat('en', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: event.timezone || 'Africa/Nairobi' }).format(date);
+              const time = new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit', timeZone: event.timezone || 'Africa/Nairobi' }).format(date);
+              return (
+                <Reveal key={event.id} delay={index * 70}>
+                  <article className="group h-full overflow-hidden rounded-[1.7rem] border border-white/10 bg-panel transition duration-300 hover:-translate-y-1 hover:border-accent/40">
+                    <div className={`relative flex h-52 items-end overflow-hidden bg-gradient-to-br ${art[index % art.length]} p-6`}>
+                      <div className="absolute -right-8 -top-14 h-52 w-52 rounded-full border border-white/15 transition duration-700 group-hover:scale-110" />
+                      <div className="absolute -right-1 top-2 h-40 w-40 rounded-full border border-white/10" />
+                      <div className="absolute right-9 top-10 h-24 w-24 rotate-12 rounded-3xl border border-accent/40 bg-accent/10 backdrop-blur-sm" />
+                      <div className="relative flex items-end gap-3">
+                        <div className="flex h-[4.6rem] w-[4.6rem] flex-col items-center justify-center rounded-2xl bg-accent text-on-accent"><span className="font-display text-3xl font-extrabold leading-none">{day}</span><span className="mt-1 text-[10px] font-bold uppercase tracking-widest">{month}</span></div>
+                        <span className="mb-1 rounded-full border border-white/20 bg-black/20 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[.18em] text-white backdrop-blur">HATUENDI presents</span>
                       </div>
                     </div>
-                  </Tilt>
+                    <div className="p-6">
+                      <h3 className="font-display text-2xl font-bold text-white">{event.title}</h3>
+                      <p className="mt-2 line-clamp-3 min-h-[4.5rem] text-sm leading-6 text-muted">{event.description}</p>
+                      <div className="mt-5 space-y-2 border-t border-white/10 pt-4 text-sm text-white/65">
+                        <p className="flex items-center gap-2"><CalendarDays className="h-4 w-4 text-accent" />{fullDate} · {time}</p>
+                        <p className="flex items-center gap-2"><MapPin className="h-4 w-4 text-accent" />{event.venueName}, {event.city}</p>
+                      </div>
+                      <a href="#ticket-store" className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-accent px-5 py-3 font-bold text-on-accent transition hover:bg-accent-hover"><Ticket className="h-4 w-4" /> Explore tickets <ArrowUpRight className="h-4 w-4" /></a>
+                    </div>
+                  </article>
                 </Reveal>
-              </li>
-            );
-          })}
-        </ul>
+              );
+            })}
+          </div>
+        )}
+        <p className="mt-8 text-center text-xs text-white/35">Only officially published HATUENDI events are listed here. Ticket availability is confirmed at checkout.</p>
       </div>
     </section>
   );
