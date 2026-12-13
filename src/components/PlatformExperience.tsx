@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Activity, ArrowUpRight, BarChart3, CheckCircle2, CircleDashed, Compass, LockKeyhole, RadioTower, ShieldCheck, Ticket, Wallet } from 'lucide-react';
+import { Activity, ArrowUpRight, BarChart3, CircleDashed, Compass, LockKeyhole, RadioTower, ShieldCheck, Ticket, Wallet } from 'lucide-react';
 import { API_BASE } from '../site/siteConfig';
 
 type Session = { accessToken: string; user: { firstName: string; lastName: string; email: string } };
@@ -40,7 +40,6 @@ const ModuleCard: React.FC<{ icon: React.ElementType; name: string; copy: string
 );
 
 export const PlatformExperience: React.FC = () => {
-  const [insiderEmail, setInsiderEmail] = useState('');
   const [workspaceMode, setWorkspaceMode] = useState<'organiser' | 'admin'>('organiser');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
