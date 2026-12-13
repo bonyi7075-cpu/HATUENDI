@@ -1,9 +1,8 @@
-// Edit this file to update contact details and copy across the whole site.
-// TODO: replace the placeholder contact details below before publishing.
+// HATUENDI public brand and contact settings.
 export const SITE = {
   name: 'HATUENDI',
-  slogan: "The night's not over, neither are we.",
-  city: 'Nairobi CBD, Kenya',
+  slogan: 'Events worth remembering.',
+  city: 'Nairobi, Kenya',
   email: 'hello@hatuendi.com',
   phone: '',
   whatsapp: '',
@@ -11,61 +10,28 @@ export const SITE = {
 };
 
 export const SERVICES = [
-  {
-    title: 'Curated CBD nights',
-    text: 'Recurring and one-off nights with a clear concept, line-up and run-of-show.',
-  },
-  {
-    title: 'Venue partnerships',
-    text: 'We fill quiet rooms with the right crowd and handle the night end to end.',
-  },
-  {
-    title: 'DJs and live acts',
-    text: 'Booking, contracts, technical riders and on-the-night artist care.',
-  },
-  {
-    title: 'Security and licensing',
-    text: 'Permits, door staff and safety planning sorted before doors open.',
-  },
-  {
-    title: 'Ticketing and door',
-    text: 'Online sales, guest lists and a fast, organised entry.',
-  },
-  {
-    title: 'Marketing and content',
-    text: 'Campaigns, posters, social content and sponsor visibility.',
-  },
+  { title: 'Curated experiences', text: 'Distinctive events shaped around music, culture and the people in the room.' },
+  { title: 'Event production', text: 'Creative direction and thoughtful production from first idea to showtime.' },
+  { title: 'Artist experiences', text: 'Line-ups and performances designed to make each event feel like its own moment.' },
+  { title: 'Brand partnerships', text: 'Meaningful collaborations that bring brands and audiences together.' },
 ];
 
 export const STEPS = [
-  { title: 'Brief', text: 'We agree the goal, date, budget and the crowd you want.' },
-  { title: 'Plan', text: 'Concept, line-up, permits, security and a costed plan you sign off.' },
-  { title: 'Produce', text: 'We run the night on the ground, start to last song.' },
-  { title: 'Debrief', text: 'A clear report on attendance, spend and what to improve next time.' },
+  { title: 'Imagine', text: 'Start with an idea, a feeling and the people you want to bring together.' },
+  { title: 'Create', text: 'Shape the concept, programme and details into a real experience.' },
+  { title: 'Celebrate', text: 'Bring everyone together and make the moment count.' },
 ];
 
 export const AUDIENCES = [
-  {
-    title: 'Venues',
-    text: 'Turn empty nights into full ones. We bring the crowd, the artists and the operations.',
-  },
-  {
-    title: 'Sponsors and brands',
-    text: 'Reach young Nairobi in the setting where they choose to spend their evenings.',
-  },
-  {
-    title: 'Artists and DJs',
-    text: 'Paid, well-run bookings in a city that is ready for more late-night music.',
-  },
+  { title: 'Our community', text: 'For people who want more from their nights out.' },
+  { title: 'Artists and creatives', text: 'For the talent and culture-makers who give every experience its energy.' },
+  { title: 'Partners and brands', text: 'For partners who want to connect with people through meaningful experiences.' },
 ];
 
-// Upcoming events. Add one entry per night; past dates hide automatically.
-// date: 'YYYY-MM-DD' (leave '' if not confirmed yet)
-// ticketUrl: link to buy tickets (leave '' to show "Get updates" instead)
 export interface SiteEvent {
   title: string;
   date: string;
-  startsAt: string; // ISO with timezone, e.g. 2026-12-05T16:00:00+03:00 ('' if unknown)
+  startsAt: string;
   time: string;
   venue: string;
   area: string;
@@ -73,52 +39,26 @@ export interface SiteEvent {
   ticketUrl: string;
 }
 
-// To announce a real night, fill in the fields below (or add more entries).
-// Example: date '2026-12-05', startsAt '2026-12-05T16:00:00+03:00', time '4pm till late'.
-// A date + startsAt switches on the countdown, the ticker and "Add to calendar" automatically.
-export const EVENTS: SiteEvent[] = [
-  {
-    title: 'Our next night',
-    date: '',
-    startsAt: '',
-    time: 'Time to be announced',
-    venue: 'Venue to be announced',
-    area: 'Nairobi',
-    description: 'The next HATUENDI night is being planned. Join the list and be first to hear the date, venue and line-up.',
-    ticketUrl: '',
-  },
-];
+// The public events section is driven by published events from the HATUENDI API.
+// Do not add placeholder dates or ticket prices here.
+export const EVENTS: SiteEvent[] = [];
 
-// ---- Tickets -------------------------------------------------------------
-// Paste your ticket link (Tix, Mookh, Eventbrite, etc.) to switch every "Get tickets" button to it.
 export const TICKETS_URL = '';
-
-// Set VITE_API_BASE_URL (for example https://tickets.example.com/api/v1) to enable live event discovery.
-// A configured API alone does not enable ticket checkout; set TICKETS_URL until the customer checkout UI is released.
 export const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '').replace(/\/$/, '');
 export const TICKETS_HREF = TICKETS_URL || '#ticket-store';
 export const TICKETS_LIVE = Boolean(TICKETS_URL || API_BASE);
 export const isExternal = (url: string) => /^https?:\/\//.test(url);
 
-// Optional ticket types. Leave empty until prices are confirmed. Example:
-// { name: 'Early bird', price: 'KES 1,000', note: 'Limited' }
 export const TICKET_TIERS: { name: string; price: string; note: string }[] = [];
 
-// ---- About the event -------------------------------------------------------
 export const ABOUT = {
-  heading: 'Good music. Good people. Done properly.',
-  text: 'HATUENDI nights bring Nairobi together for live music, great company and an evening that runs smoothly from the first song to the last. Come with friends, leave with stories.',
+  heading: 'Music. Culture. People. One incredible feeling.',
+  text: 'HATUENDI creates experiences that bring people together. Discover the next event, find your people and make a night of it.',
   highlights: [
-    { title: 'Live music', text: 'Artists and DJs chosen for the crowd.' },
-    { title: 'Organised entry', text: 'Clear ticketing and a fast, friendly door.' },
-    { title: 'Great company', text: 'A crowd that comes to celebrate.' },
+    { title: 'Music & culture', text: 'Experiences with their own sound, spirit and identity.' },
+    { title: 'Made for people', text: 'A welcoming atmosphere built around shared moments.' },
+    { title: 'The full experience', text: 'Thoughtful details from doors open to the final song.' },
   ],
 };
 
-// ---- Line-up -----------------------------------------------------------------
-// tier: 'headliner' (biggest), 'support', or 'dj'. Replace the placeholders with real names when confirmed.
-export const LINEUP: { name: string; tier: 'headliner' | 'support' | 'dj'; time: string }[] = [
-  { name: 'Headliner to be announced', tier: 'headliner', time: '' },
-  { name: 'Special guests', tier: 'support', time: '' },
-  { name: 'Resident DJs', tier: 'dj', time: '' },
-];
+export const LINEUP: { name: string; tier: 'headliner' | 'support' | 'dj'; time: string }[] = [];
