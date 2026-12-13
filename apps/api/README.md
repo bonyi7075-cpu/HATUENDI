@@ -59,3 +59,18 @@ Do not use prisma db push for shared or production environments.
 - Configure a strong random JWT_ACCESS_SECRET through the deployment secret manager.
 - Do not use the local Compose password in production.
 - Registration and login are not a substitute for organiser verification; organisation approval remains a separate workflow.
+
+## Organiser Command Centre
+
+All endpoints require a verified, active user access token in the `Authorization: Bearer <accessToken>` header.
+
+- POST `/api/v1/organisations` — create an organisation; the creator receives the OWNER membership.
+- GET `/api/v1/organisations/mine` — list organisations where the caller has an active membership.
+- GET `/api/v1/organisations/:organisationId` — view an organisation the caller belongs to.
+- POST `/api/v1/organisations/:organisationId/verification` — submit verification document storage keys (OWNER or ADMIN only).
+- GET `/api/v1/admin/organisation-verifications/pending` — platform-admin queue.
+- POST `/api/v1/admin/organisation-verifications/:verificationId/review` — approve or reject a pending submission.
+
+Platform administration is restricted by the server-side `HATUENDI_ADMIN_USER_IDS` comma-separated allowlist. Populate it with trusted, verified operator user IDs in the deployment secret/configuration store; do not expose it to clients. The organisation verification API accepts private object-storage keys, not public URLs. A private upload service, malware scanning, retention policy and signed-download workflow must be configured before accepting real identity documents. Do not store identity documents in a public bucket.
+
+Organisation verification is separate from account email verification. Approval changes the organisation status to VERIFIED; rejection records reviewer notes and marks the organisation REJECTED. All create, submit and review actions are written to the audit log.
