@@ -28,6 +28,21 @@ enum MembershipRole {
   GATE_STAFF
 }
 
+enum EventStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  PUBLISHED
+  CANCELLED
+  COMPLETED
+}
+
+enum EventCurrency {
+  KES
+  USD
+}
+
 enum VerificationStatus {
   PENDING
   APPROVED
@@ -50,6 +65,8 @@ model User {
   sessions               AuthSession[]
   emailVerificationTokens EmailVerificationToken[]
   auditEvents            AuditEvent[]
+  createdEvents           Event[]
+  reviewedEvents          Event[] @relation("EventReviewer")
   createdAt              DateTime                   @default(now())
   updatedAt              DateTime                   @updatedAt
 
@@ -67,6 +84,7 @@ model Organisation {
   status             OrganisationStatus         @default(PENDING_VERIFICATION)
   memberships        Membership[]
   verificationCases  OrganisationVerification[]
+  events              Event[]
   createdAt          DateTime                   @default(now())
   updatedAt          DateTime                   @updatedAt
 
@@ -154,4 +172,40 @@ model AuditEvent {
   @@index([entityType, entityId, createdAt])
   @@index([actorUserId, createdAt])
   @@map("audit_events")
+}
+
+
+model Event {
+  id              String        @id @default(cuid()) @db.VarChar(30)
+  organisationId  String        @db.VarChar(30)
+  createdByUserId String        @db.VarChar(30)
+  reviewedByUserId String?      @db.VarChar(30)
+  title           String        @db.VarChar(200)
+  slug            String        @unique @db.VarChar(230)
+  description     String        @db.Text
+  category        String        @db.VarChar(80)
+  venueName       String        @db.VarChar(200)
+  venueAddress    String        @db.VarChar(500)
+  city            String        @db.VarChar(120)
+  countryCode     String        @default("KE") @db.Char(2)
+  startsAt        DateTime
+  endsAt          DateTime
+  timezone        String        @default("Africa/Nairobi") @db.VarChar(80)
+  currency        EventCurrency @default(KES)
+  coverImageKey   String?       @db.VarChar(500)
+  status          EventStatus   @default(DRAFT)
+  reviewNotes     String?       @db.VarChar(2000)
+  submittedAt     DateTime?
+  reviewedAt      DateTime?
+  publishedAt     DateTime?
+  organisation    Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  createdBy       User          @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  reviewedBy      User?         @relation("EventReviewer", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([status, startsAt])
+  @@index([organisationId, status, startsAt])
+  @@index([city, startsAt])
+  @@map("events")
 }
