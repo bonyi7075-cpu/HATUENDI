@@ -3,6 +3,7 @@ import { Request } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ReviewVerificationDto } from './dto/review-verification.dto';
 import { OrganisationsService } from './organisations.service';
+import { SetPaymentSubaccountDto } from './dto/set-payment-subaccount.dto';
 import { PlatformAdminGuard } from './platform-admin.guard';
 
 type AuthRequest = Request & { user: { sub: string } };
@@ -15,6 +16,11 @@ export class OrganisationAdminController {
   @Get('pending')
   listPending() {
     return this.organisations.listPending();
+  }
+
+  @Post(':organisationId/payment-subaccount')
+  setPaymentSubaccount(@Req() req: AuthRequest, @Param('organisationId') id: string, @Body() dto: SetPaymentSubaccountDto) {
+    return this.organisations.setPaymentSubaccount(req.user.sub, id, dto.subaccountId);
   }
 
   @Post(':verificationId/review')

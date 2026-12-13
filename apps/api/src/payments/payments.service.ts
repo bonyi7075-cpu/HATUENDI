@@ -80,7 +80,7 @@ export class PaymentsService {
    for(const item of payment.order.items){
     for(let i=0;i<item.quantity;i++){
      const code=randomBytes(20).toString('hex').toUpperCase();
-     await db.ticket.create({data:{orderId:payment.orderId,ticketCode:code,qrTokenHash:createHash('sha256').update(code).digest('hex'),attendeeName:payment.order.attendeeName}});
+     await db.ticket.create({data:{orderId:payment.orderId,categoryId:item.categoryId,ticketCode:code,qrTokenHash:createHash('sha256').update(code).digest('hex'),attendeeName:payment.order.attendeeName}});
     }
    }
    await db.auditEvent.create({data:{actorUserId:payment.userId,action:'TICKET_ORDER_PAID',entityType:'TicketOrder',entityId:payment.orderId,metadata:{txRef:payment.txRef,providerTransactionId:String(providerId),platformFeeMinor:payment.platformFeeMinor,organiserNetMinor:payment.organiserNetMinor}}});

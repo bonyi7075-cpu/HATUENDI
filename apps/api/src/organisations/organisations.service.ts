@@ -119,6 +119,15 @@ export class OrganisationsService {
     });
   }
 
+  async setPaymentSubaccount(actorUserId: string, organisationId: string, subaccountId: string) {
+    const organisation = await this.prisma.organisation.findUnique({ where: { id: organisationId } });
+    if (!organisation) throw new NotFoundException('Organisation not found.');
+    if (organisation.status !== OrganisationStatus.VERIFIED) throw new ForbiddenException('Only verified organisations can receive payments.');
+    await this.prisma.organisation.update({ where: { id: organisationId }, data: { paymentSubaccountId: subaccountId.trim() } });
+    await this.prisma.auditEvent.create({ data: { actorUserId, action: 'ORGANISATION_PAYOUT_SUBACCOUNT_CONFIGURED', entityType: 'Organisation', entityId: organisationId } });
+    return { organisationId, paymentSubaccountConfigured: true };
+  }
+
   private async requireMembership(userId: string, organisationId: string) {
     const membership = await this.prisma.membership.findFirst({
       where: { userId, organisationId, isActive: true },

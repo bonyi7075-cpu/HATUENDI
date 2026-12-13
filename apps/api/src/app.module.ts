@@ -6,6 +6,7 @@ import { HealthModule } from './health/health.module';
 import { EventsModule } from './events/events.module';
 import { OrganisationsModule } from './organisations/organisations.module';
 import { PaymentsModule } from './payments/payments.module';
+import { GatesModule } from './gates/gates.module';
 import { TicketingModule } from './ticketing/ticketing.module';
 import { PrismaModule } from './prisma/prisma.module';
 
@@ -43,6 +44,7 @@ import { PrismaModule } from './prisma/prisma.module';
     EventsModule,
     TicketingModule,
     PaymentsModule,
+    GatesModule,
     HealthModule,
   ],
 })
