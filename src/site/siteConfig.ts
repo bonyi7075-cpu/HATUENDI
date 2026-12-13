@@ -6,7 +6,10 @@ export const SITE = {
   email: 'hello@hatuendi.com',
   phone: '',
   whatsapp: '',
-  instagram: '',
+  instagram: 'hatuendievents',
+  twitter: 'hatuendievents',
+  tiktok: 'hatuendievents',
+  youtube: 'hatuendievents',
 };
 
 export const SERVICES = [
